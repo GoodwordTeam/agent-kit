@@ -74,6 +74,10 @@ jobs:
           cd "$lookup"
           bun tree-pass.ts
       - run: bun install --frozen-lockfile
+      - name: Fetch catalog history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/publish/fetch-catalog-history.sh
       - run: bun run test
         if: steps.reuse.outputs.skip != 'true'
       - run: bun run ak validate

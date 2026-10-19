@@ -65,6 +65,10 @@ jobs:
       - run: tools/donors/clone.sh
       # The validate above ran with no clones and skipped `donor paths at pin`; this one checks it.
       - run: bun run validate
+      - name: Fetch catalog history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/publish/fetch-catalog-history.sh
       - name: Full test suite
         id: test
         run: bun run test
