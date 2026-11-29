@@ -774,9 +774,9 @@ export function decide(events: readonly LedgerEvent[], policy: ConvergencePolicy
     ]);
   if (context.evidence_missing.length > 0)
     return result("incomplete", "supply-evidence", [`missing at the head: ${context.evidence_missing.join(", ")}`]);
-  if (state.round >= cap)
+  if (state.round >= state.max_rounds)
     return result("incomplete", "captain-hold", [
-      `round ${state.round} reached the ${cap}-round cap: the change parks and is reported, never approved on its own`,
+      `round ${state.round} reached the ${state.max_rounds}-round cap: the change parks and is reported, never approved on its own`,
     ]);
   return result("approved", "none", []);
 }

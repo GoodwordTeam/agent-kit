@@ -166,6 +166,20 @@ describe("the loop through ak review, round by round", () => {
     expect(capped.code).not.toBe(0);
   });
 
+  test("an extension line alone does not lift a parked round 3", () => {
+    const { add, decide } = ledger();
+    add([{ kind: "round-open", head: head(1) }, ...verdicts("approve", "approve"), { kind: "round-close" }]);
+    add([{ kind: "round-open", head: head(2) }, ...verdicts("approve", "approve"), { kind: "round-close" }]);
+    add([{ kind: "round-open", head: head(3) }, ...verdicts("approve", "approve"), { kind: "round-close" }]);
+    const parked = decide(3);
+    expect(parked).toMatchObject({ verdict: "incomplete", action: "captain-hold" });
+    expect(parked.code).not.toBe(0);
+    expect(add([{ kind: "extension", order: "order-2" }]).code).toBe(0);
+    const held = decide(3);
+    expect(held).toMatchObject({ verdict: "incomplete", action: "captain-hold" });
+    expect(held.code).not.toBe(0);
+  });
+
   test("after round 1 a new finding with no reproduction is filed, not blocking", () => {
     const { add, decide } = ledger();
     add([{ kind: "round-open", head: head(1) }, ...verdicts("approve", "approve"), { kind: "round-close" }]);
