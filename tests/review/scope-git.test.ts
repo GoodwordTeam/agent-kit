@@ -259,11 +259,12 @@ const DIGEST_B = `sha256:${"b".repeat(64)}`;
 
 /** Three clean rounds, then a one-line fix that `ak review scope` treats as closure. */
 function parkedTinyFix(f: ReturnType<typeof fixture>, ...flags: string[]): string {
-  if (flags.length > 0) f.keep("round-1.json", f.head, ...flags);
-  f.round(f.head);
-  f.round(f.head);
-  f.round(f.head);
-  expect(parseJson(f.decide(f.head).out[0] ?? "")).toMatchObject({
+  const at = f.git("rev-parse", "HEAD");
+  if (flags.length > 0) f.keep("round-1.json", at, ...flags);
+  f.round(at);
+  f.round(at);
+  f.round(at);
+  expect(parseJson(f.decide(at).out[0] ?? "")).toMatchObject({
     verdict: "incomplete",
     action: "captain-hold",
     scope: 1,
@@ -275,7 +276,8 @@ function parkedTinyFix(f: ReturnType<typeof fixture>, ...flags: string[]): strin
 }
 
 function stillParked(f: ReturnType<typeof fixture>): void {
-  const decided = f.decide(f.head);
+  const at = f.reviewed().at;
+  const decided = f.decide(at);
   expect(decided.code).not.toBe(0);
   expect(parseJson(decided.out[0] ?? "")).toMatchObject({
     verdict: "incomplete",
@@ -302,11 +304,35 @@ function addNewScope(
       intent: null,
       criteria: null,
       review_surface_changed: null,
-      previous: { head: f.head },
+      previous: { head: f.reviewed().at },
       event: { kind: "scope-open", trigger: "scope-growth", head },
       ...patch,
     }),
   );
+}
+
+function previousWithBase(f: ReturnType<typeof fixture>, base: string): string {
+  const previous = parseJson(readFileSync(f.reviewed().path, "utf8"));
+  const object = previous instanceof Object && !Array.isArray(previous) ? previous : {};
+  object.base = base;
+  return f.file("forged-previous.json", JSON.stringify(object));
+}
+
+/** Rewrite the fixture so `main` has a parent that is not the PR's comparison base. */
+function insertDistantAncestor(f: ReturnType<typeof fixture>): string {
+  const oldMain = f.git("rev-parse", "main");
+  const mainTree = f.git("rev-parse", "main^{tree}");
+  f.git("checkout", "--orphan", "distant");
+  f.write({ "src/root.ts": "root\n" });
+  f.git("add", "-A");
+  f.git("commit", "-m", "distant ancestor");
+  const distant = f.git("rev-parse", "HEAD");
+  const rewritten = f.git("commit-tree", mainTree, "-p", distant, "-m", "base");
+  f.git("update-ref", "refs/heads/main", rewritten);
+  f.git("checkout", "-f", "pr");
+  f.git("branch", "-D", "distant");
+  f.git("rebase", "--onto", "main", oldMain);
+  return distant;
 }
 
 describe("ak review scope before round 1", () => {
@@ -2337,9 +2363,44 @@ describe("ak review scope: the scope count", () => {
     const f = fixture();
     const fix = parkedTinyFix(f);
     const forged = addNewScope(f, fix, {
-      base: f.head,
+      base: f.reviewed().at,
       event: { kind: "scope-open", trigger: "scope-growth", head: fix },
     });
+    expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+    stillParked(f);
+  });
+
+  test("a forged previous.base and event base equal to the last reviewed head does not open a scope after the cap", () => {
+    const f = fixture();
+    const fix = parkedTinyFix(f);
+    const reviewed = f.reviewed().at;
+    const forged = addNewScope(
+      f,
+      fix,
+      {
+        base: reviewed,
+        event: { kind: "scope-open", trigger: "scope-growth", head: fix },
+      },
+      previousWithBase(f, reviewed),
+    );
+    expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+    stillParked(f);
+  });
+
+  test("a forged previous.base equal to a distant ancestor does not open a scope after the cap", () => {
+    const f = fixture();
+    const distant = insertDistantAncestor(f);
+    const fix = parkedTinyFix(f);
+    const forged = addNewScope(f, fix, {}, previousWithBase(f, distant));
+    expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+    stillParked(f);
+  });
+
+  test("a forged previous.base equal to the PR parent does not open a scope after the cap", () => {
+    const f = fixture();
+    const fix = parkedTinyFix(f);
+    const parent = f.git("rev-parse", `${f.reviewed().at}^`);
+    const forged = addNewScope(f, fix, {}, previousWithBase(f, parent));
     expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
     stillParked(f);
   });
