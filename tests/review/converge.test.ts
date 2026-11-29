@@ -586,6 +586,16 @@ describe("the cap: every row gets an outcome by rule", () => {
     expect(script.state().problems).toHaveLength(1);
   });
 
+  test("an extension line alone does not approve a parked round at the cap", () => {
+    const script = new Script().pass(1).pass(2).pass(3);
+    expect(script.decide(3)).toMatchObject({ verdict: "incomplete", action: "captain-hold" });
+    script.extension();
+    expect(script.state().problems).toEqual([]);
+    expect(script.decide(3)).toMatchObject({ verdict: "incomplete", action: "captain-hold" });
+    script.carry(4);
+    expect(script.decide(4)).toMatchObject({ verdict: "incomplete", action: "captain-hold" });
+  });
+
   test("the head moving after the last round is the owner's call, not another automatic round", () => {
     const script = new Script().pass(1).pass(2).pass(3);
     expect(script.decide(4)).toMatchObject({ verdict: "incomplete", action: "owner-hold" });
