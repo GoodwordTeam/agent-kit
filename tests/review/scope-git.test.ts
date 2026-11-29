@@ -255,6 +255,86 @@ function deleteLooseObject(root: string, sha: string): void {
   unlinkSync(path);
 }
 
+const DIGEST_B = `sha256:${"b".repeat(64)}`;
+
+/** Three clean rounds, then a one-line fix that `ak review scope` treats as closure. */
+function parkedTinyFix(f: ReturnType<typeof fixture>, ...flags: string[]): string {
+  const at = f.git("rev-parse", "HEAD");
+  if (flags.length > 0) f.keep("round-1.json", at, ...flags);
+  f.round(at);
+  f.round(at);
+  f.round(at);
+  expect(parseJson(f.decide(at).out[0] ?? "")).toMatchObject({
+    verdict: "incomplete",
+    action: "captain-hold",
+    scope: 1,
+    round: 3,
+  });
+  const fix = f.commit({ "src/a.ts": lines("a", 10) + lines("first", 30) + lines("fix", 1) }, "fix");
+  expect(f.record(fix, ...flags)).toMatchObject({ outcome: "closure", triggers: [] });
+  return fix;
+}
+
+function stillParked(f: ReturnType<typeof fixture>): void {
+  const at = f.reviewed().at;
+  const decided = f.decide(at);
+  expect(decided.code).not.toBe(0);
+  expect(parseJson(decided.out[0] ?? "")).toMatchObject({
+    verdict: "incomplete",
+    action: "captain-hold",
+    scope: 1,
+    round: 3,
+  });
+}
+
+function addNewScope(
+  f: ReturnType<typeof fixture>,
+  head: string,
+  patch: Record<string, JsonValue>,
+  previous = f.reviewed().path,
+): Run {
+  return review(
+    ["ledger", "add", "--ledger", f.ledger, "--event", "-", "--repo", f.root, "--previous", previous],
+    JSON.stringify({
+      schema: "review-scope",
+      outcome: "new-scope",
+      head,
+      base: f.git("rev-parse", "main"),
+      class: null,
+      intent: null,
+      criteria: null,
+      review_surface_changed: null,
+      previous: { head: f.reviewed().at },
+      event: { kind: "scope-open", trigger: "scope-growth", head },
+      ...patch,
+    }),
+  );
+}
+
+function previousWithBase(f: ReturnType<typeof fixture>, base: string): string {
+  const previous = parseJson(readFileSync(f.reviewed().path, "utf8"));
+  const object = previous instanceof Object && !Array.isArray(previous) ? previous : {};
+  object.base = base;
+  return f.file("forged-previous.json", JSON.stringify(object));
+}
+
+/** Rewrite the fixture so `main` has a parent that is not the PR's comparison base. */
+function insertDistantAncestor(f: ReturnType<typeof fixture>): string {
+  const oldMain = f.git("rev-parse", "main");
+  const mainTree = f.git("rev-parse", "main^{tree}");
+  f.git("checkout", "--orphan", "distant");
+  f.write({ "src/root.ts": "root\n" });
+  f.git("add", "-A");
+  f.git("commit", "-m", "distant ancestor");
+  const distant = f.git("rev-parse", "HEAD");
+  const rewritten = f.git("commit-tree", mainTree, "-p", distant, "-m", "base");
+  f.git("update-ref", "refs/heads/main", rewritten);
+  f.git("checkout", "-f", "pr");
+  f.git("branch", "-D", "distant");
+  f.git("rebase", "--onto", "main", oldMain);
+  return distant;
+}
+
 describe("ak review scope before round 1", () => {
   test("says the whole change is reviewed and reads the pull request at the head", () => {
     const f = fixture();
@@ -479,7 +559,9 @@ describe("ak review scope: later-round tree identity", () => {
       }),
     );
     expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
-    expect(forged.err.join("\n")).toContain("is an ancestor of base");
+    expect(forged.err.join("\n")).toContain(
+      "a carry line needs a scope record whose base is the last reviewed comparison base",
+    );
   });
 
   test("MB-force-pushed-base-branch: a base branch force-moved to the dirty tip is refused", () => {
@@ -581,7 +663,9 @@ describe("ak review scope: later-round tree identity", () => {
       }),
     );
     expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
-    expect(forged.err.join("\n")).toContain("is an ancestor of base");
+    expect(forged.err.join("\n")).toContain(
+      "a carry line needs a scope record whose base is the last reviewed comparison base",
+    );
     expect(f.decide(H).code).toBe(1);
   });
 
@@ -1773,7 +1857,7 @@ describe("ak review scope: large rebase", () => {
       event: { kind: "scope-open", trigger: "large-rebase", head: rewritten },
     });
     expect(second).toBe(20);
-    f.add(Object(member(scoped, "event")));
+    f.add(Object(scoped));
     expect(f.record(rewritten)).toMatchObject({ scope: 2, reviewed: null, outcome: "full", delta: null });
   });
 
@@ -1798,7 +1882,7 @@ describe("ak review scope: large rebase", () => {
       event: { kind: "scope-open", trigger: "large-rebase", head: merged },
     });
     // Once a round has reviewed the merge, it is not new: a fix after it is a closure round.
-    f.add(Object(member(scoped, "event")));
+    f.add(Object(scoped));
     f.round(merged);
     const fixed = f.commit({ "src/b.ts": lines("b", 20) + lines("fix", 1) }, "fix");
     expect(f.record(fixed)).toMatchObject({
@@ -2144,7 +2228,7 @@ describe("ak review scope: the scope count", () => {
     const grown = f.commit({ "src/main.ts": lines("m", 10) + lines("more", 40) }, "more work");
     const first = f.record(grown);
     expect(first).toMatchObject({ scope: 1, outcome: "new-scope" });
-    f.add(Object(member(first, "event")));
+    f.add(Object(first));
     f.round(grown);
     const again = f.commit({ "src/again.ts": lines("again", 80) }, "still more work");
     expect(f.record(again)).toMatchObject({
@@ -2157,6 +2241,184 @@ describe("ak review scope: the scope count", () => {
     f.git("reset", "--hard", grown);
     const small = f.commit({ "src/main.ts": lines("m", 10) + lines("more", 41) }, "a fix in the second scope");
     expect(f.record(small)).toMatchObject({ scope: 2, outcome: "closure", triggers: [] });
+  });
+
+  test("ak review scope opens the one new scope, and that scope parks at its own cap", () => {
+    const f = fixture();
+    f.round(f.head);
+    f.round(f.head);
+    f.round(f.head);
+    expect(parseJson(f.decide(f.head).out[0] ?? "")).toMatchObject({
+      verdict: "incomplete",
+      action: "captain-hold",
+      scope: 1,
+      round: 3,
+    });
+    const grown = f.commit({ "src/main.ts": lines("m", 10) + lines("more", 40) }, "more work");
+    const first = f.record(grown);
+    expect(first).toMatchObject({ scope: 1, outcome: "new-scope", event: { kind: "scope-open", head: grown } });
+    f.add(Object(first));
+    expect(parseJson(f.decide(grown).out[0] ?? "")).toMatchObject({
+      verdict: "incomplete",
+      action: "review-round",
+      scope: 2,
+      round: 0,
+    });
+    f.round(grown);
+    f.round(grown);
+    f.round(grown);
+    const parked = f.decide(grown);
+    expect(parked.code).not.toBe(0);
+    expect(parseJson(parked.out[0] ?? "")).toMatchObject({
+      verdict: "incomplete",
+      action: "captain-hold",
+      scope: 2,
+      round: 3,
+    });
+  });
+
+  test("a raw scope-open, and a forged new-scope record for a dirty head, are refused", () => {
+    const f = fixture();
+    f.round(f.head);
+    f.round(f.head);
+    f.round(f.head);
+    const dirty = f.commit({ "src/a.ts": lines("a", 10) + lines("first", 30) + lines("fix", 1) }, "fix");
+    const forged = review(
+      ["ledger", "add", "--ledger", f.ledger, "--event", "-", "--repo", f.root],
+      JSON.stringify({ kind: "scope-open", trigger: "scope-growth", head: dirty }),
+    );
+    expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+    expect(forged.err.join("\n")).toContain("ak review scope");
+    const claimed = review(
+      ["ledger", "add", "--ledger", f.ledger, "--event", "-", "--repo", f.root, "--previous", f.reviewed().path],
+      JSON.stringify({
+        schema: "review-scope",
+        outcome: "new-scope",
+        head: dirty,
+        base: f.git("rev-parse", "main"),
+        class: null,
+        intent: null,
+        criteria: null,
+        review_surface_changed: null,
+        previous: { head: f.head },
+        event: { kind: "scope-open", trigger: "scope-growth", head: dirty },
+      }),
+    );
+    expect({ code: claimed.code, out: claimed.out }).toEqual({ code: 2, out: [] });
+    expect(claimed.err.join("\n")).toContain("ak review scope");
+  });
+
+  test("a forged review_surface_changed true does not open a scope after the cap", () => {
+    const f = fixture();
+    const fix = parkedTinyFix(f);
+    const forged = addNewScope(f, fix, {
+      review_surface_changed: true,
+      event: { kind: "scope-open", trigger: "surface-changed", head: fix },
+    });
+    expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+    stillParked(f);
+  });
+
+  test("a forged intent digest does not open a scope after the cap", () => {
+    const f = fixture();
+    const intent = f.file("intent.txt", "Add the two exports.\n");
+    const fix = parkedTinyFix(f, "--intent", intent);
+    const forged = addNewScope(f, fix, {
+      intent: DIGEST_B,
+      event: { kind: "scope-open", trigger: "scope-growth", head: fix },
+    });
+    expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+    stillParked(f);
+  });
+
+  test("a forged class rise does not open a scope after the cap", () => {
+    const f = fixture();
+    const fix = parkedTinyFix(f);
+    const previous = parseJson(readFileSync(f.reviewed().path, "utf8"));
+    const object = previous instanceof Object && !Array.isArray(previous) ? previous : {};
+    object.class = "green";
+    const previousPath = f.file("forged-previous.json", JSON.stringify(object));
+    const forged = addNewScope(
+      f,
+      fix,
+      {
+        class: "red",
+        event: { kind: "scope-open", trigger: "risk-tier-rise", head: fix },
+      },
+      previousPath,
+    );
+    expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+    stillParked(f);
+  });
+
+  test("a forged criteria digest does not open a scope after the cap", () => {
+    const f = fixture();
+    const criteria = f.file("criteria.json", JSON.stringify(["AC1: both exports exist"]));
+    const fix = parkedTinyFix(f, "--criteria", criteria);
+    const forged = addNewScope(f, fix, {
+      criteria: DIGEST_B,
+      event: { kind: "scope-open", trigger: "requirement-change", head: fix },
+    });
+    expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+    stillParked(f);
+  });
+
+  test("a forged base equal to the last reviewed head does not open a scope after the cap", () => {
+    const f = fixture();
+    const fix = parkedTinyFix(f);
+    const forged = addNewScope(f, fix, {
+      base: f.reviewed().at,
+      event: { kind: "scope-open", trigger: "scope-growth", head: fix },
+    });
+    expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+    stillParked(f);
+  });
+
+  test("a forged previous.base and event base equal to the last reviewed head does not open a scope after the cap", () => {
+    const f = fixture();
+    const fix = parkedTinyFix(f);
+    const reviewed = f.reviewed().at;
+    const forged = addNewScope(
+      f,
+      fix,
+      {
+        base: reviewed,
+        event: { kind: "scope-open", trigger: "scope-growth", head: fix },
+      },
+      previousWithBase(f, reviewed),
+    );
+    expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+    stillParked(f);
+  });
+
+  test("a forged previous.base equal to a distant ancestor does not open a scope after the cap", () => {
+    const f = fixture();
+    const distant = insertDistantAncestor(f);
+    const fix = parkedTinyFix(f);
+    const forged = addNewScope(f, fix, {}, previousWithBase(f, distant));
+    expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+    stillParked(f);
+  });
+
+  test("a forged previous.base equal to the PR parent does not open a scope after the cap", () => {
+    const f = fixture();
+    const fix = parkedTinyFix(f);
+    const parent = f.git("rev-parse", `${f.reviewed().at}^`);
+    const forged = addNewScope(f, fix, {}, previousWithBase(f, parent));
+    expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+    stillParked(f);
+  });
+
+  test("an invalid new-scope record is refused with the scope-open wording", () => {
+    const f = fixture();
+    f.round(f.head);
+    const forged = review(
+      ["ledger", "add", "--ledger", f.ledger, "--event", "-", "--repo", f.root],
+      JSON.stringify({ schema: "review-scope", outcome: "new-scope", head: f.head }),
+    );
+    expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+    expect(forged.err.join("\n")).toContain("a scope-open line needs a scope record from ak review scope");
+    expect(forged.err.join("\n")).not.toContain("a carry line needs a scope record whose outcome is carry");
   });
 });
 

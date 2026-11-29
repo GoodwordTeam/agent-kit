@@ -187,11 +187,26 @@ export function resolveCommit(repo: string, revision: string, role: string): str
   return id;
 }
 
-function mergeBase(repo: string, base: string, head: string): string {
+export function mergeBase(repo: string, base: string, head: string): string {
   const run = git(repo, ["merge-base", base, head], [0, 1]);
   const id = run.out.trim().split("\n")[0] ?? "";
   if (run.status !== 0 || id === "") throw new Error("refusing to merge unrelated histories");
   return id;
+}
+
+const TRUNK = ["refs/remotes/origin/HEAD", "main", "master"] as const;
+
+/** Merge-base of `head` with origin/HEAD, else main, else master. */
+export function comparisonPin(repo: string, head: string): string {
+  let last = "the repository has no origin/HEAD, main or master to compare against";
+  for (const rev of TRUNK) {
+    try {
+      return mergeBase(repo, resolveCommit(repo, rev, "the comparison trunk"), head);
+    } catch (cause) {
+      last = cause instanceof Error ? cause.message : String(cause);
+    }
+  }
+  throw new Error(last);
 }
 
 /** The pull request at one head: what its commits change against the merge base with the base branch. */
