@@ -86,8 +86,10 @@ The theme is the cause the findings share, not their fingerprints: two cycles th
 different bound on the same input are one theme. A cycle a human authorizes after the decision is
 recorded in `fix_cycles.extensions` with `authorized_by: human` and when; the operator attests the
 human authorization, and the record does not prove it. The cycle is reviewed here, as a delta
-over the commits since the last reviewed head, and that delta may approve. It never opens a new full
-scope over the whole change, and a cycle past the cap with no extension entry is refused.
+over the commits since the last reviewed head. It never opens a new full scope over the whole
+change, and a cycle past the cap with no extension entry is refused. At the cap, including after
+that extension round, `ak review decide` parks with `captain-hold` for a human. It never approves
+on its own.
 
 ## Baseline reset
 

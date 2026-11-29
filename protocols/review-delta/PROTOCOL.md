@@ -120,9 +120,10 @@ as a verification gate.
 Gate: at most two fix cycles. The third stops with an explicit blocked-or-replan decision
 (ruling `two-fix-cycles-then-stop`). A cycle a human authorizes after that decision is recorded in
 `fix_cycles.extensions` with `authorized_by: human` and when, and is reviewed by this protocol over
-the commits since the last reviewed head; it may approve, and it never opens a new full scope. A
-cycle past the cap with no such entry is refused. The operator attests the human authorization; the
-record does not prove it.
+the commits since the last reviewed head. It never opens a new full scope. A cycle past the cap
+with no such entry is refused. At the cap, including after that extension round, `ak review decide`
+parks with `captain-hold` for a human. It never approves on its own. The operator attests the
+human authorization; the record does not prove it.
 
 Gate: when architecture, requirements, the comparison base or the affected surface changes
 materially, affected approvals are invalidated and a new baseline is deliberately established.

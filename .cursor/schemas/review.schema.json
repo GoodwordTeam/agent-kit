@@ -207,7 +207,7 @@
           "items": { "$ref": "common.schema.json#/$defs/artifact_ref" }
         },
         "extensions": {
-          "description": "One entry per cycle a human authorized after the cap decision. Each is reviewed as a delta and may approve; a cycle above 'allowed' with no entry here is refused. 'authorized_by' must be the reserved actor 'human'; the operator attests that, and the record does not prove it.",
+          "description": "One entry per cycle a human authorized after the cap decision. Each is reviewed as a delta, never a new full; a cycle above 'allowed' with no entry here is refused. At the cap, including after that extension round, `ak review decide` parks with `captain-hold` for a human. It never approves on its own. 'authorized_by' must be the reserved actor 'human'; the operator attests that, and the record does not prove it.",
           "type": "array",
           "items": {
             "type": "object",
