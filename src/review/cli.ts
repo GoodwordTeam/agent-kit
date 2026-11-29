@@ -52,7 +52,7 @@ export interface ReviewIo {
 }
 
 const USAGE = [
-  "usage: ak review ledger add --ledger <ledger.jsonl> --event <file|-> [--repo <dir>] [--previous <scope.json>] [--snapshot <dir>] [--max-rounds <2|3>] [--out <record.json>]",
+  "usage: ak review ledger add --ledger <ledger.jsonl> --event <file|-> [--repo <dir>] [--base <rev>] [--previous <scope.json>] [--snapshot <dir>] [--max-rounds <2|3>] [--out <record.json>]",
   "       ak review ledger show --ledger <ledger.jsonl> [--out <record.json>]",
   "       ak review scope --ledger <ledger.jsonl> --base <rev> --head <rev> [--repo <dir>] [--previous <scope.json>] [--record <merge-record.json>] [--ticket <file>] [--project <file>] [--intent <file>] [--criteria <file>] [--out <record.json>]",
   "       ak review decide --ledger <ledger.jsonl> --head <sha> --seats <n> [--missing-evidence <item>]... [--integrity-failure <reason>]... [--out <record.json>]",
@@ -65,7 +65,7 @@ const NOTE = "This record grants no authority. It approves no checkpoint, ticket
 const REPEATED = new Set(["--missing-evidence", "--integrity-failure"]);
 
 const FLAGS = {
-  add: ["--ledger", "--event", "--repo", "--previous", "--snapshot", "--max-rounds", "--out"],
+  add: ["--ledger", "--event", "--repo", "--base", "--previous", "--snapshot", "--max-rounds", "--out"],
   show: ["--ledger", "--out"],
   scope: [
     "--ledger",
@@ -267,11 +267,17 @@ function refuseUntrustedBase(
 }
 
 /** A carry line is admitted only from a scope record whose delta is empty against the last reviewed head. */
-function carryFromScope(record: CarryScope, covered: string, baseline: ScopeBaseline, repo: string): InputItem {
+function carryFromScope(
+  record: CarryScope,
+  covered: string,
+  baseline: ScopeBaseline,
+  repo: string,
+  prBase?: string,
+): InputItem {
   if (record.event.head !== record.head) throw new Error("a carry line needs a scope record of the carried head");
   if (record.previous.head !== covered)
     throw new Error("a carry line needs a scope record whose previous.head is the last reviewed head");
-  const pin = comparisonPin(repo, covered);
+  const pin = comparisonPin(repo, covered, prBase);
   refuseUntrustedBase(repo, baseline.base, pin, covered, "carry");
   refuseUntrustedBase(repo, record.base, pin, covered, "carry");
   const reading = readDelta(repo, record.base, record.previous.head, record.event.head);
@@ -287,11 +293,12 @@ function scopeOpenFromScope(
   scope: number,
   baseline: ScopeBaseline,
   repo: string,
+  prBase?: string,
 ): InputItem {
   if (record.event.head !== record.head) throw new Error("a scope-open line needs a scope record of the opened head");
   if (record.previous.head !== covered)
     throw new Error("a scope-open line needs a scope record whose previous.head is the last reviewed head");
-  const pin = comparisonPin(repo, covered);
+  const pin = comparisonPin(repo, covered, prBase);
   refuseUntrustedBase(repo, baseline.base, pin, covered, "scope-open");
   refuseUntrustedBase(repo, record.base, pin, covered, "scope-open");
   const reading = readDelta(repo, record.base, record.previous.head, record.event.head);
@@ -331,14 +338,15 @@ function add(flags: Flags, io: ReviewIo): number {
     const state = fold(before.events, DEFAULT_POLICY);
     const covered = state.covered_head;
     const previousPath = flags.one.get("--previous");
+    const prBase = flags.one.get("--base");
     if (asCarry(parsed)) {
       if (previousPath === undefined || covered === null)
         throw new UsageError("--previous is required: a carry line needs the last reviewed scope record");
-      items = [carryFromScope(parsed, covered, readBaseline(previousPath, covered), repo)];
+      items = [carryFromScope(parsed, covered, readBaseline(previousPath, covered), repo, prBase)];
     } else if (asOpened(parsed)) {
       if (previousPath === undefined || covered === null)
         throw new UsageError("--previous is required: a scope-open line needs the last reviewed scope record");
-      items = [scopeOpenFromScope(parsed, covered, state.scope, readBaseline(previousPath, covered), repo)];
+      items = [scopeOpenFromScope(parsed, covered, state.scope, readBaseline(previousPath, covered), repo, prBase)];
     } else if ("outcome" in parsed && parsed.outcome === "new-scope") {
       throw new Error("a scope-open line needs a scope record from ak review scope");
     } else {

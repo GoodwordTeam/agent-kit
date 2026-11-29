@@ -53525,16 +53525,17 @@ function mergeBase(repo, base2, head) {
   return id;
 }
 var TRUNK = ["refs/remotes/origin/HEAD", "main", "master"];
-function comparisonPin(repo, head) {
-  let last = "the repository has no origin/HEAD, main or master to compare against";
+function comparisonPin(repo, head, prBase) {
+  if (prBase !== undefined)
+    return mergeBase(repo, resolveCommit(repo, prBase, "--base"), head);
   for (const rev of TRUNK) {
     try {
       return mergeBase(repo, resolveCommit(repo, rev, "the comparison trunk"), head);
-    } catch (cause) {
-      last = cause instanceof Error ? cause.message : String(cause);
+    } catch {
+      continue;
     }
   }
-  throw new Error(last);
+  throw new Error("the repository has no origin/HEAD, main or master to compare against; pass --base <rev>");
 }
 function headPatch(repo, base2, head) {
   const from = mergeBase(repo, base2, head);
@@ -54688,7 +54689,7 @@ function addEvents(existing, items2, options2) {
 
 // src/review/cli.ts
 var USAGE5 = [
-  "usage: ak review ledger add --ledger <ledger.jsonl> --event <file|-> [--repo <dir>] [--previous <scope.json>] [--snapshot <dir>] [--max-rounds <2|3>] [--out <record.json>]",
+  "usage: ak review ledger add --ledger <ledger.jsonl> --event <file|-> [--repo <dir>] [--base <rev>] [--previous <scope.json>] [--snapshot <dir>] [--max-rounds <2|3>] [--out <record.json>]",
   "       ak review ledger show --ledger <ledger.jsonl> [--out <record.json>]",
   "       ak review scope --ledger <ledger.jsonl> --base <rev> --head <rev> [--repo <dir>] [--previous <scope.json>] [--record <merge-record.json>] [--ticket <file>] [--project <file>] [--intent <file>] [--criteria <file>] [--out <record.json>]",
   "       ak review decide --ledger <ledger.jsonl> --head <sha> --seats <n> [--missing-evidence <item>]... [--integrity-failure <reason>]... [--out <record.json>]",
@@ -54697,7 +54698,7 @@ var USAGE5 = [
 var NOTE = "This record grants no authority. It approves no checkpoint, ticket, merge or deploy.";
 var REPEATED = new Set(["--missing-evidence", "--integrity-failure"]);
 var FLAGS2 = {
-  add: ["--ledger", "--event", "--repo", "--previous", "--snapshot", "--max-rounds", "--out"],
+  add: ["--ledger", "--event", "--repo", "--base", "--previous", "--snapshot", "--max-rounds", "--out"],
   show: ["--ledger", "--out"],
   scope: [
     "--ledger",
@@ -54847,12 +54848,12 @@ function refuseUntrustedBase(repo, claimed, pin, covered, kind2) {
     throw new Error(kind2 === "scope-open" ? "a scope-open line needs a scope record whose base is the last reviewed comparison base" : "a carry line needs a scope record whose base is the last reviewed comparison base");
   }
 }
-function carryFromScope(record, covered, baseline, repo) {
+function carryFromScope(record, covered, baseline, repo, prBase) {
   if (record.event.head !== record.head)
     throw new Error("a carry line needs a scope record of the carried head");
   if (record.previous.head !== covered)
     throw new Error("a carry line needs a scope record whose previous.head is the last reviewed head");
-  const pin = comparisonPin(repo, covered);
+  const pin = comparisonPin(repo, covered, prBase);
   refuseUntrustedBase(repo, baseline.base, pin, covered, "carry");
   refuseUntrustedBase(repo, record.base, pin, covered, "carry");
   const reading = readDelta(repo, record.base, record.previous.head, record.event.head);
@@ -54861,12 +54862,12 @@ function carryFromScope(record, covered, baseline, repo) {
   const item = { kind: "carry", head: record.event.head };
   return item;
 }
-function scopeOpenFromScope(record, covered, scope2, baseline, repo) {
+function scopeOpenFromScope(record, covered, scope2, baseline, repo, prBase) {
   if (record.event.head !== record.head)
     throw new Error("a scope-open line needs a scope record of the opened head");
   if (record.previous.head !== covered)
     throw new Error("a scope-open line needs a scope record whose previous.head is the last reviewed head");
-  const pin = comparisonPin(repo, covered);
+  const pin = comparisonPin(repo, covered, prBase);
   refuseUntrustedBase(repo, baseline.base, pin, covered, "scope-open");
   refuseUntrustedBase(repo, record.base, pin, covered, "scope-open");
   const reading = readDelta(repo, record.base, record.previous.head, record.event.head);
@@ -54907,14 +54908,15 @@ function add(flags, io) {
     const state = fold(before.events, DEFAULT_POLICY);
     const covered = state.covered_head;
     const previousPath = flags.one.get("--previous");
+    const prBase = flags.one.get("--base");
     if (asCarry(parsed)) {
       if (previousPath === undefined || covered === null)
         throw new UsageError("--previous is required: a carry line needs the last reviewed scope record");
-      items2 = [carryFromScope(parsed, covered, readBaseline(previousPath, covered), repo)];
+      items2 = [carryFromScope(parsed, covered, readBaseline(previousPath, covered), repo, prBase)];
     } else if (asOpened(parsed)) {
       if (previousPath === undefined || covered === null)
         throw new UsageError("--previous is required: a scope-open line needs the last reviewed scope record");
-      items2 = [scopeOpenFromScope(parsed, covered, state.scope, readBaseline(previousPath, covered), repo)];
+      items2 = [scopeOpenFromScope(parsed, covered, state.scope, readBaseline(previousPath, covered), repo, prBase)];
     } else if ("outcome" in parsed && parsed.outcome === "new-scope") {
       throw new Error("a scope-open line needs a scope record from ak review scope");
     } else {

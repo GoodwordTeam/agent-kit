@@ -320,9 +320,13 @@ function previousWithBase(f: ReturnType<typeof fixture>, base: string): string {
   return f.file("forged-previous.json", JSON.stringify(object));
 }
 
+function jsonObject(value: JsonValue): { [key: string]: JsonValue } {
+  return value instanceof Object && !Array.isArray(value) ? { ...value } : {};
+}
+
 function ledgerAdd(
   f: ReturnType<typeof fixture>,
-  payload: unknown,
+  payload: JsonValue,
   flags: string[] = [],
   previous = f.reviewed().path,
 ): Run {
@@ -2659,8 +2663,8 @@ describe("ak review ledger add: --base is the PR base, not the record", () => {
     const grown = f.commit({ "src/main.ts": lines("m", 10) + lines("more", 40) }, "more work");
     const opened = f.record(grown, "--base", "release");
     expect(opened).toMatchObject({ outcome: "new-scope", event: { kind: "scope-open", head: grown } });
-    expect(String(member(opened, "base"))).toBe(f.git("merge-base", "release", reviewed));
-    expect(String(member(opened, "base"))).not.toBe(f.git("merge-base", "main", reviewed));
+    expect(member(opened, "base")).toBe(f.git("merge-base", "release", reviewed));
+    expect(member(opened, "base")).not.toBe(f.git("merge-base", "main", reviewed));
     const without = ledgerAdd(f, opened);
     expect({ code: without.code, out: without.out }).toEqual({ code: 2, out: [] });
     stillParked(f);
@@ -2681,10 +2685,10 @@ describe("ak review ledger add: --base is the PR base, not the record", () => {
     const carryAdd = ledgerAdd(f, carried, ["--base", "release"]);
     expect({ code: carryAdd.code, err: carryAdd.err }).toEqual({ code: 0, err: [] });
     expect(parseJson(f.decide(empty).out[0] ?? "")).toMatchObject({
-      verdict: "incomplete",
-      action: "review-round",
+      verdict: "approved",
+      action: "none",
       scope: 2,
-      round: 1,
+      covered_head: empty,
     });
   });
 
@@ -2698,25 +2702,18 @@ describe("ak review ledger add: --base is the PR base, not the record", () => {
     const parent = f.git("rev-parse", `${reviewed}^`);
     const trunk = f.git("rev-parse", "main");
     const flags = ["--base", "release"];
-    const cases: [string, unknown, string][] = [
-      ["event base is the last reviewed head", { ...Object(opened), base: reviewed }, f.reviewed().path],
+    const record = jsonObject(opened);
+    const cases: [string, JsonValue, string][] = [
+      ["event base is the last reviewed head", { ...record, base: reviewed }, f.reviewed().path],
       [
         "previous.base and event base are the last reviewed head",
-        { ...Object(opened), base: reviewed },
+        { ...record, base: reviewed },
         previousWithBase(f, reviewed),
       ],
       ["previous.base is a distant ancestor", opened, previousWithBase(f, distant)],
       ["previous.base is the PR parent", opened, previousWithBase(f, parent)],
-      [
-        "previous.base and event base are the trunk tip",
-        { ...Object(opened), base: trunk },
-        previousWithBase(f, trunk),
-      ],
-      [
-        "previous.head is not the last reviewed head",
-        { ...Object(opened), previous: { head: grown } },
-        f.reviewed().path,
-      ],
+      ["previous.base and event base are the trunk tip", { ...record, base: trunk }, previousWithBase(f, trunk)],
+      ["previous.head is not the last reviewed head", { ...record, previous: { head: grown } }, f.reviewed().path],
     ];
     for (const [, payload, previous] of cases) {
       const forged = ledgerAdd(f, payload, flags, previous);

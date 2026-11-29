@@ -196,17 +196,20 @@ export function mergeBase(repo: string, base: string, head: string): string {
 
 const TRUNK = ["refs/remotes/origin/HEAD", "main", "master"] as const;
 
-/** Merge-base of `head` with origin/HEAD, else main, else master. */
-export function comparisonPin(repo: string, head: string): string {
-  let last = "the repository has no origin/HEAD, main or master to compare against";
+/**
+ * Merge-base of `head` with `prBase` when supplied, else origin/HEAD, else
+ * main, else master. The revision is resolved in `repo`.
+ */
+export function comparisonPin(repo: string, head: string, prBase?: string): string {
+  if (prBase !== undefined) return mergeBase(repo, resolveCommit(repo, prBase, "--base"), head);
   for (const rev of TRUNK) {
     try {
       return mergeBase(repo, resolveCommit(repo, rev, "the comparison trunk"), head);
-    } catch (cause) {
-      last = cause instanceof Error ? cause.message : String(cause);
+    } catch {
+      continue;
     }
   }
-  throw new Error(last);
+  throw new Error("the repository has no origin/HEAD, main or master to compare against; pass --base <rev>");
 }
 
 /** The pull request at one head: what its commits change against the merge base with the base branch. */
