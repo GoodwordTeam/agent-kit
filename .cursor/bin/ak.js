@@ -53524,6 +53524,18 @@ function mergeBase(repo, base2, head) {
     throw new Error("refusing to merge unrelated histories");
   return id;
 }
+var TRUNK = ["refs/remotes/origin/HEAD", "main", "master"];
+function comparisonPin(repo, head) {
+  let last = "the repository has no origin/HEAD, main or master to compare against";
+  for (const rev of TRUNK) {
+    try {
+      return mergeBase(repo, resolveCommit(repo, rev, "the comparison trunk"), head);
+    } catch (cause) {
+      last = cause instanceof Error ? cause.message : String(cause);
+    }
+  }
+  throw new Error(last);
+}
 function headPatch(repo, base2, head) {
   const from = mergeBase(repo, base2, head);
   const patch = readPatch(git6(repo, ["diff", ...DIFF, from, head]).out);
@@ -54829,11 +54841,20 @@ function validateNewScope() {
   });
   return newScopeValidator;
 }
-function carryFromScope(record, covered, repo) {
+function refuseUntrustedBase(repo, claimed, pin, covered, kind2) {
+  const resolved = resolveCommit(repo, claimed, kind2 === "scope-open" ? "the scope record's comparison base" : "the carry record's comparison base");
+  if (resolved === covered || mergeBase(repo, resolved, covered) !== pin) {
+    throw new Error(kind2 === "scope-open" ? "a scope-open line needs a scope record whose base is the last reviewed comparison base" : "a carry line needs a scope record whose base is the last reviewed comparison base");
+  }
+}
+function carryFromScope(record, covered, baseline, repo) {
   if (record.event.head !== record.head)
     throw new Error("a carry line needs a scope record of the carried head");
   if (record.previous.head !== covered)
     throw new Error("a carry line needs a scope record whose previous.head is the last reviewed head");
+  const pin = comparisonPin(repo, covered);
+  refuseUntrustedBase(repo, baseline.base, pin, covered, "carry");
+  refuseUntrustedBase(repo, record.base, pin, covered, "carry");
   const reading = readDelta(repo, record.base, record.previous.head, record.event.head);
   if (!reading.delta.empty)
     throw new Error("a carry line needs a scope record whose delta is empty against that head");
@@ -54845,12 +54866,10 @@ function scopeOpenFromScope(record, covered, scope2, baseline, repo) {
     throw new Error("a scope-open line needs a scope record of the opened head");
   if (record.previous.head !== covered)
     throw new Error("a scope-open line needs a scope record whose previous.head is the last reviewed head");
-  const pin = resolveCommit(repo, baseline.base, "the last reviewed comparison base");
-  const claimed = resolveCommit(repo, record.base, "the scope record's comparison base");
-  const fork = readHead(repo, pin, record.previous.head).merge_base;
-  if (readHead(repo, claimed, record.previous.head).merge_base !== fork)
-    throw new Error("a scope-open line needs a scope record whose base is the last reviewed comparison base");
-  const reading = readDelta(repo, pin, record.previous.head, record.event.head);
+  const pin = comparisonPin(repo, covered);
+  refuseUntrustedBase(repo, baseline.base, pin, covered, "scope-open");
+  refuseUntrustedBase(repo, record.base, pin, covered, "scope-open");
+  const reading = readDelta(repo, record.base, record.previous.head, record.event.head);
   const facts = {
     delta: reading.delta,
     class_rose: null,
@@ -54891,8 +54910,7 @@ function add(flags, io) {
     if (asCarry(parsed)) {
       if (previousPath === undefined || covered === null)
         throw new UsageError("--previous is required: a carry line needs the last reviewed scope record");
-      readBaseline(previousPath, covered);
-      items2 = [carryFromScope(parsed, covered, repo)];
+      items2 = [carryFromScope(parsed, covered, readBaseline(previousPath, covered), repo)];
     } else if (asOpened(parsed)) {
       if (previousPath === undefined || covered === null)
         throw new UsageError("--previous is required: a scope-open line needs the last reviewed scope record");

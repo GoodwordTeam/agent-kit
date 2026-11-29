@@ -197,7 +197,9 @@ The scope command makes these readings, held by `tests/review/scope.test.ts` and
   names the first in the order of the schema.
 - **A trigger with no scope left is the outcome `hold`.** The command appends nothing: the caller
   records a `scope-open` line or a `carry` line from the record's `event`. `ledger add` re-checks
-  the record against git and refuses a raw scope-open.
+  the record against git, takes the comparison base from git rather than the record, refuses a raw
+  scope-open, and does not open a second scope from a surface, intent, class or criteria trigger
+  (those hold for Firstmate).
 - **The size guard of the plan is not here.** A later change reads the changed-line count this
   record prints.
 

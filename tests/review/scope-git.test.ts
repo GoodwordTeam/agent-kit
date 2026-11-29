@@ -559,7 +559,9 @@ describe("ak review scope: later-round tree identity", () => {
       }),
     );
     expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
-    expect(forged.err.join("\n")).toContain("is an ancestor of base");
+    expect(forged.err.join("\n")).toContain(
+      "a carry line needs a scope record whose base is the last reviewed comparison base",
+    );
   });
 
   test("MB-force-pushed-base-branch: a base branch force-moved to the dirty tip is refused", () => {
@@ -661,7 +663,9 @@ describe("ak review scope: later-round tree identity", () => {
       }),
     );
     expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
-    expect(forged.err.join("\n")).toContain("is an ancestor of base");
+    expect(forged.err.join("\n")).toContain(
+      "a carry line needs a scope record whose base is the last reviewed comparison base",
+    );
     expect(f.decide(H).code).toBe(1);
   });
 

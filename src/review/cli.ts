@@ -30,7 +30,7 @@ import Ajv2020, { type ValidateFunction } from "ajv/dist/2020.js";
 
 import { CLASS_RANK, readMergeRecord, scoreDelegationRun } from "../delegation.ts";
 import { decide, fold } from "./converge.ts";
-import { readDelta, readHead, resolveCommit } from "./delta.ts";
+import { comparisonPin, mergeBase, readDelta, readHead, resolveCommit } from "./delta.ts";
 import {
   addEvents,
   appendLedger,
@@ -245,11 +245,35 @@ function validateNewScope(): ValidateFunction<NewScopeRecord> {
   return newScopeValidator;
 }
 
+function refuseUntrustedBase(
+  repo: string,
+  claimed: string,
+  pin: string,
+  covered: string,
+  kind: "scope-open" | "carry",
+): void {
+  const resolved = resolveCommit(
+    repo,
+    claimed,
+    kind === "scope-open" ? "the scope record's comparison base" : "the carry record's comparison base",
+  );
+  if (resolved === covered || mergeBase(repo, resolved, covered) !== pin) {
+    throw new Error(
+      kind === "scope-open"
+        ? "a scope-open line needs a scope record whose base is the last reviewed comparison base"
+        : "a carry line needs a scope record whose base is the last reviewed comparison base",
+    );
+  }
+}
+
 /** A carry line is admitted only from a scope record whose delta is empty against the last reviewed head. */
-function carryFromScope(record: CarryScope, covered: string | null, repo: string): InputItem {
+function carryFromScope(record: CarryScope, covered: string, baseline: ScopeBaseline, repo: string): InputItem {
   if (record.event.head !== record.head) throw new Error("a carry line needs a scope record of the carried head");
   if (record.previous.head !== covered)
     throw new Error("a carry line needs a scope record whose previous.head is the last reviewed head");
+  const pin = comparisonPin(repo, covered);
+  refuseUntrustedBase(repo, baseline.base, pin, covered, "carry");
+  refuseUntrustedBase(repo, record.base, pin, covered, "carry");
   const reading = readDelta(repo, record.base, record.previous.head, record.event.head);
   if (!reading.delta.empty) throw new Error("a carry line needs a scope record whose delta is empty against that head");
   const item = { kind: "carry", head: record.event.head };
@@ -259,7 +283,7 @@ function carryFromScope(record: CarryScope, covered: string | null, repo: string
 /** A scope-open line is admitted only when git, not the record's facts, proves a trigger. */
 function scopeOpenFromScope(
   record: NewScopeRecord,
-  covered: string | null,
+  covered: string,
   scope: number,
   baseline: ScopeBaseline,
   repo: string,
@@ -267,12 +291,10 @@ function scopeOpenFromScope(
   if (record.event.head !== record.head) throw new Error("a scope-open line needs a scope record of the opened head");
   if (record.previous.head !== covered)
     throw new Error("a scope-open line needs a scope record whose previous.head is the last reviewed head");
-  const pin = resolveCommit(repo, baseline.base, "the last reviewed comparison base");
-  const claimed = resolveCommit(repo, record.base, "the scope record's comparison base");
-  const fork = readHead(repo, pin, record.previous.head).merge_base;
-  if (readHead(repo, claimed, record.previous.head).merge_base !== fork)
-    throw new Error("a scope-open line needs a scope record whose base is the last reviewed comparison base");
-  const reading = readDelta(repo, pin, record.previous.head, record.event.head);
+  const pin = comparisonPin(repo, covered);
+  refuseUntrustedBase(repo, baseline.base, pin, covered, "scope-open");
+  refuseUntrustedBase(repo, record.base, pin, covered, "scope-open");
+  const reading = readDelta(repo, record.base, record.previous.head, record.event.head);
   const facts: ScopeFacts = {
     delta: reading.delta,
     class_rose: null,
@@ -312,8 +334,7 @@ function add(flags: Flags, io: ReviewIo): number {
     if (asCarry(parsed)) {
       if (previousPath === undefined || covered === null)
         throw new UsageError("--previous is required: a carry line needs the last reviewed scope record");
-      readBaseline(previousPath, covered);
-      items = [carryFromScope(parsed, covered, repo)];
+      items = [carryFromScope(parsed, covered, readBaseline(previousPath, covered), repo)];
     } else if (asOpened(parsed)) {
       if (previousPath === undefined || covered === null)
         throw new UsageError("--previous is required: a scope-open line needs the last reviewed scope record");
