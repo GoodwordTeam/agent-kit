@@ -1773,7 +1773,7 @@ describe("ak review scope: large rebase", () => {
       event: { kind: "scope-open", trigger: "large-rebase", head: rewritten },
     });
     expect(second).toBe(20);
-    f.add(Object(member(scoped, "event")));
+    f.add(Object(scoped));
     expect(f.record(rewritten)).toMatchObject({ scope: 2, reviewed: null, outcome: "full", delta: null });
   });
 
@@ -1798,7 +1798,7 @@ describe("ak review scope: large rebase", () => {
       event: { kind: "scope-open", trigger: "large-rebase", head: merged },
     });
     // Once a round has reviewed the merge, it is not new: a fix after it is a closure round.
-    f.add(Object(member(scoped, "event")));
+    f.add(Object(scoped));
     f.round(merged);
     const fixed = f.commit({ "src/b.ts": lines("b", 20) + lines("fix", 1) }, "fix");
     expect(f.record(fixed)).toMatchObject({
@@ -2144,7 +2144,7 @@ describe("ak review scope: the scope count", () => {
     const grown = f.commit({ "src/main.ts": lines("m", 10) + lines("more", 40) }, "more work");
     const first = f.record(grown);
     expect(first).toMatchObject({ scope: 1, outcome: "new-scope" });
-    f.add(Object(member(first, "event")));
+    f.add(Object(first));
     f.round(grown);
     const again = f.commit({ "src/again.ts": lines("again", 80) }, "still more work");
     expect(f.record(again)).toMatchObject({
@@ -2157,6 +2157,71 @@ describe("ak review scope: the scope count", () => {
     f.git("reset", "--hard", grown);
     const small = f.commit({ "src/main.ts": lines("m", 10) + lines("more", 41) }, "a fix in the second scope");
     expect(f.record(small)).toMatchObject({ scope: 2, outcome: "closure", triggers: [] });
+  });
+
+  test("ak review scope opens the one new scope, and that scope parks at its own cap", () => {
+    const f = fixture();
+    f.round(f.head);
+    f.round(f.head);
+    f.round(f.head);
+    expect(parseJson(f.decide(f.head).out[0] ?? "")).toMatchObject({
+      verdict: "incomplete",
+      action: "captain-hold",
+      scope: 1,
+      round: 3,
+    });
+    const grown = f.commit({ "src/main.ts": lines("m", 10) + lines("more", 40) }, "more work");
+    const first = f.record(grown);
+    expect(first).toMatchObject({ scope: 1, outcome: "new-scope", event: { kind: "scope-open", head: grown } });
+    f.add(Object(first));
+    expect(parseJson(f.decide(grown).out[0] ?? "")).toMatchObject({
+      verdict: "incomplete",
+      action: "review-round",
+      scope: 2,
+      round: 0,
+    });
+    f.round(grown);
+    f.round(grown);
+    f.round(grown);
+    const parked = f.decide(grown);
+    expect(parked.code).not.toBe(0);
+    expect(parseJson(parked.out[0] ?? "")).toMatchObject({
+      verdict: "incomplete",
+      action: "captain-hold",
+      scope: 2,
+      round: 3,
+    });
+  });
+
+  test("a raw scope-open, and a forged new-scope record for a dirty head, are refused", () => {
+    const f = fixture();
+    f.round(f.head);
+    f.round(f.head);
+    f.round(f.head);
+    const dirty = f.commit({ "src/a.ts": lines("a", 10) + lines("first", 30) + lines("fix", 1) }, "fix");
+    const forged = review(
+      ["ledger", "add", "--ledger", f.ledger, "--event", "-", "--repo", f.root],
+      JSON.stringify({ kind: "scope-open", trigger: "scope-growth", head: dirty }),
+    );
+    expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+    expect(forged.err.join("\n")).toContain("ak review scope");
+    const claimed = review(
+      ["ledger", "add", "--ledger", f.ledger, "--event", "-", "--repo", f.root, "--previous", f.reviewed().path],
+      JSON.stringify({
+        schema: "review-scope",
+        outcome: "new-scope",
+        head: dirty,
+        base: f.git("rev-parse", "main"),
+        class: null,
+        intent: null,
+        criteria: null,
+        review_surface_changed: null,
+        previous: { head: f.head },
+        event: { kind: "scope-open", trigger: "scope-growth", head: dirty },
+      }),
+    );
+    expect({ code: claimed.code, out: claimed.out }).toEqual({ code: 2, out: [] });
+    expect(claimed.err.join("\n")).toContain("ak review scope");
   });
 });
 

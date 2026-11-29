@@ -180,6 +180,26 @@ describe("the loop through ak review, round by round", () => {
     expect(held.code).not.toBe(0);
   });
 
+  test("a raw scope-open after the cap does not approve a later clean round", () => {
+    const { add, decide } = ledger();
+    add([{ kind: "round-open", head: head(1) }, ...verdicts("approve", "approve"), { kind: "round-close" }]);
+    add([{ kind: "round-open", head: head(2) }, ...verdicts("approve", "approve"), { kind: "round-close" }]);
+    add([{ kind: "round-open", head: head(3) }, ...verdicts("approve", "approve"), { kind: "round-close" }]);
+    expect(decide(3)).toMatchObject({ verdict: "incomplete", action: "captain-hold" });
+    const opened = add([{ kind: "scope-open", trigger: "scope-growth", head: head(4) }]);
+    expect(opened.code).toBe(2);
+    expect(opened.err.join("\n")).toContain("ak review scope");
+    expect(
+      add([{ kind: "round-open", head: head(4) }, ...verdicts("approve", "approve"), { kind: "round-close" }]).code,
+    ).toBe(2);
+    expect(decide(4)).toMatchObject({
+      code: 1,
+      verdict: "incomplete",
+      action: "owner-hold",
+      record: { scope: 1, round: 3 },
+    });
+  });
+
   test("after round 1 a new finding with no reproduction is filed, not blocking", () => {
     const { add, decide } = ledger();
     add([{ kind: "round-open", head: head(1) }, ...verdicts("approve", "approve"), { kind: "round-close" }]);
