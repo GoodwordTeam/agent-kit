@@ -66,11 +66,11 @@ function member(value: JsonValue, key: string): JsonValue {
 }
 
 /**
- * A repository with a base branch `main` and a pull request branch `pr`, and
- * a ledger beside it. The pull request starts with two commits: 30 changed
- * lines in `src/a.ts` and 20 in `src/b.ts`.
+ * A repository with a base branch (`main` by default) and a pull request
+ * branch `pr`, and a ledger beside it. The pull request starts with two
+ * commits: 30 changed lines in `src/a.ts` and 20 in `src/b.ts`.
  */
-function fixture() {
+function fixture(trunk = "main") {
   const dir = processScratch("ak-review-scope-");
   const root = join(dir, "repo");
   const ledger = join(dir, "ledger.jsonl");
@@ -93,7 +93,7 @@ function fixture() {
     git("commit", "-m", message);
     return git("rev-parse", "HEAD");
   };
-  git("init", "-b", "main", ".");
+  git("init", "-b", trunk, ".");
   git("config", "user.email", "t@example.invalid");
   git("config", "user.name", "T");
   commit({ "src/a.ts": lines("a", 10), "src/b.ts": lines("b", 10), "src/main.ts": lines("m", 10) }, "base");
@@ -132,8 +132,10 @@ function fixture() {
   let kept: { path: string; at: string } | null = null;
   /** The scope record of the last closed round. */
   let reviewedKeep: { path: string; at: string } | null = null;
-  const scope = (at: string, ...flags: string[]): Run =>
-    review(["scope", "--ledger", ledger, "--repo", root, "--base", "main", "--head", at, ...flags]);
+  const scope = (at: string, ...flags: string[]): Run => {
+    const base = flags.includes("--base") ? [] : ["--base", trunk];
+    return review(["scope", "--ledger", ledger, "--repo", root, ...base, "--head", at, ...flags]);
+  };
   /** The record of a run that must exit 0. Without `--previous`, it passes the record kept last. */
   const record = (at: string, ...flags: string[]): JsonValue => {
     const previous = flags.includes("--previous") || kept === null ? [] : ["--previous", kept.path];
@@ -316,6 +318,41 @@ function previousWithBase(f: ReturnType<typeof fixture>, base: string): string {
   const object = previous instanceof Object && !Array.isArray(previous) ? previous : {};
   object.base = base;
   return f.file("forged-previous.json", JSON.stringify(object));
+}
+
+function ledgerAdd(
+  f: ReturnType<typeof fixture>,
+  payload: unknown,
+  flags: string[] = [],
+  previous = f.reviewed().path,
+): Run {
+  return review(
+    ["ledger", "add", "--ledger", f.ledger, "--event", "-", "--repo", f.root, "--previous", previous, ...flags],
+    JSON.stringify(payload),
+  );
+}
+
+/** Point `pr` at `branch`, a sibling of `main` with its own commit. */
+function retargetPr(f: ReturnType<typeof fixture>, branch: string): string {
+  f.git("checkout", "main");
+  f.git("checkout", "-b", branch);
+  f.commit({ [`src/${branch}.ts`]: lines(branch, 10) }, `${branch} only`);
+  f.git("checkout", "pr");
+  f.git("rebase", branch);
+  return f.git("rev-parse", "HEAD");
+}
+
+function parkAtCap(f: ReturnType<typeof fixture>, at: string, ...flags: string[]): void {
+  f.keep("round-1.json", at, ...flags);
+  f.round(at);
+  f.round(at);
+  f.round(at);
+  expect(parseJson(f.decide(at).out[0] ?? "")).toMatchObject({
+    verdict: "incomplete",
+    action: "captain-hold",
+    scope: 1,
+    round: 3,
+  });
 }
 
 /** Rewrite the fixture so `main` has a parent that is not the PR's comparison base. */
@@ -2611,5 +2648,126 @@ describe("ak review scope refuses", () => {
     expect({ code: missing.code, out: missing.out }).toEqual({ code: 2, out: [] });
     const unknown = f.scope(f.head, "--force", "yes");
     expect({ code: unknown.code, out: unknown.out }).toEqual({ code: 2, out: [] });
+  });
+});
+
+describe("ak review ledger add: --base is the PR base, not the record", () => {
+  test("a PR targeting release admits scope-open and carry when --base is release", () => {
+    const f = fixture();
+    const reviewed = retargetPr(f, "release");
+    parkAtCap(f, reviewed, "--base", "release");
+    const grown = f.commit({ "src/main.ts": lines("m", 10) + lines("more", 40) }, "more work");
+    const opened = f.record(grown, "--base", "release");
+    expect(opened).toMatchObject({ outcome: "new-scope", event: { kind: "scope-open", head: grown } });
+    expect(String(member(opened, "base"))).toBe(f.git("merge-base", "release", reviewed));
+    expect(String(member(opened, "base"))).not.toBe(f.git("merge-base", "main", reviewed));
+    const without = ledgerAdd(f, opened);
+    expect({ code: without.code, out: without.out }).toEqual({ code: 2, out: [] });
+    stillParked(f);
+    const admitted = ledgerAdd(f, opened, ["--base", "release"]);
+    expect({ code: admitted.code, err: admitted.err }).toEqual({ code: 0, err: [] });
+    expect(parseJson(f.decide(grown).out[0] ?? "")).toMatchObject({
+      verdict: "incomplete",
+      action: "review-round",
+      scope: 2,
+      round: 0,
+    });
+    f.keep("scope-2.json", grown, "--base", "release");
+    f.round(grown);
+    f.git("commit", "--allow-empty", "-m", "empty");
+    const empty = f.git("rev-parse", "HEAD");
+    const carried = f.record(empty, "--base", "release");
+    expect(carried).toMatchObject({ outcome: "carry", event: { kind: "carry", head: empty } });
+    const carryAdd = ledgerAdd(f, carried, ["--base", "release"]);
+    expect({ code: carryAdd.code, err: carryAdd.err }).toEqual({ code: 0, err: [] });
+    expect(parseJson(f.decide(empty).out[0] ?? "")).toMatchObject({
+      verdict: "incomplete",
+      action: "review-round",
+      scope: 2,
+      round: 1,
+    });
+  });
+
+  test("previous.base or event base forged to the last reviewed head, a distant ancestor, the PR parent, the trunk tip, or a forged previous.head still refuse", () => {
+    const f = fixture();
+    const distant = insertDistantAncestor(f);
+    const reviewed = retargetPr(f, "release");
+    parkAtCap(f, reviewed, "--base", "release");
+    const grown = f.commit({ "src/main.ts": lines("m", 10) + lines("more", 40) }, "more work");
+    const opened = f.record(grown, "--base", "release");
+    const parent = f.git("rev-parse", `${reviewed}^`);
+    const trunk = f.git("rev-parse", "main");
+    const flags = ["--base", "release"];
+    const cases: [string, unknown, string][] = [
+      ["event base is the last reviewed head", { ...Object(opened), base: reviewed }, f.reviewed().path],
+      [
+        "previous.base and event base are the last reviewed head",
+        { ...Object(opened), base: reviewed },
+        previousWithBase(f, reviewed),
+      ],
+      ["previous.base is a distant ancestor", opened, previousWithBase(f, distant)],
+      ["previous.base is the PR parent", opened, previousWithBase(f, parent)],
+      [
+        "previous.base and event base are the trunk tip",
+        { ...Object(opened), base: trunk },
+        previousWithBase(f, trunk),
+      ],
+      [
+        "previous.head is not the last reviewed head",
+        { ...Object(opened), previous: { head: grown } },
+        f.reviewed().path,
+      ],
+    ];
+    for (const [, payload, previous] of cases) {
+      const forged = ledgerAdd(f, payload, flags, previous);
+      expect({ code: forged.code, out: forged.out }).toEqual({ code: 2, out: [] });
+      expect(forged.err.join("\n")).not.toContain("unknown flag");
+      stillParked(f);
+    }
+  });
+
+  test("a --base equal to the last reviewed head, or that is not a commit, is refused", () => {
+    const f = fixture();
+    const reviewed = retargetPr(f, "release");
+    parkAtCap(f, reviewed, "--base", "release");
+    const grown = f.commit({ "src/main.ts": lines("m", 10) + lines("more", 40) }, "more work");
+    const opened = f.record(grown, "--base", "release");
+    const sameHead = ledgerAdd(f, opened, ["--base", reviewed]);
+    expect({ code: sameHead.code, out: sameHead.out }).toEqual({ code: 2, out: [] });
+    expect(sameHead.err.join("\n")).not.toContain("unknown flag");
+    const missing = ledgerAdd(f, opened, ["--base", "not-a-commit"]);
+    expect({ code: missing.code, out: missing.out }).toEqual({ code: 2, out: [] });
+    expect(missing.err.join("\n")).toContain("not a commit");
+    stillParked(f);
+  });
+
+  test("a repo with only develop and no --base names origin/HEAD, main, master and --base", () => {
+    const f = fixture("develop");
+    parkAtCap(f, f.head);
+    const grown = f.commit({ "src/main.ts": lines("m", 10) + lines("more", 40) }, "more work");
+    const opened = f.record(grown);
+    const refused = ledgerAdd(f, opened);
+    expect({ code: refused.code, out: refused.out }).toEqual({ code: 2, out: [] });
+    const err = refused.err.join("\n");
+    expect(err).toContain("origin/HEAD");
+    expect(err).toContain("main");
+    expect(err).toContain("master");
+    expect(err).toContain("--base");
+    stillParked(f);
+  });
+
+  test("a repo with only develop admits scope-open when --base is develop", () => {
+    const f = fixture("develop");
+    parkAtCap(f, f.head);
+    const grown = f.commit({ "src/main.ts": lines("m", 10) + lines("more", 40) }, "more work");
+    const opened = f.record(grown);
+    const admitted = ledgerAdd(f, opened, ["--base", "develop"]);
+    expect({ code: admitted.code, err: admitted.err }).toEqual({ code: 0, err: [] });
+    expect(parseJson(f.decide(grown).out[0] ?? "")).toMatchObject({
+      verdict: "incomplete",
+      action: "review-round",
+      scope: 2,
+      round: 0,
+    });
   });
 });
