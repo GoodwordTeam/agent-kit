@@ -55,7 +55,7 @@ exist, so that each trigger is evaluated. The outcome says what to do:
 | `full` | Open round 1 and review the whole change |
 | `closure` | Open the next round over the delta since the last reviewed head |
 | `carry` | Run `ledger add --event <scope.json> --previous <last reviewed scope.json>`: it appends the `carry` line. Call no seat: the earlier verdict covers the head |
-| `new-scope` | Append the record's `event` (a `scope-open` line), then open round 1 of the new scope |
+| `new-scope` | Run `ledger add --event <scope.json> --previous <last reviewed scope.json>`: it appends the `scope-open` line. Then open round 1 of the new scope |
 | `hold` | Park the change and report it. The lane's captain splits or replans |
 
 A new scope restarts the round count and invalidates the approvals. The findings stay. A pull
