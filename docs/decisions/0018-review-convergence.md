@@ -196,7 +196,8 @@ The scope command makes these readings, held by `tests/review/scope.test.ts` and
 - **Several triggers at once open one scope.** The record lists them all, and the ledger line
   names the first in the order of the schema.
 - **A trigger with no scope left is the outcome `hold`.** The command appends nothing: the caller
-  records a `scope-open` line or a `carry` line from the record's `event`.
+  records a `scope-open` line or a `carry` line from the record's `event`. `ledger add` re-checks
+  the record against git and refuses a raw scope-open.
 - **The size guard of the plan is not here.** A later change reads the changed-line count this
   record prints.
 

@@ -256,7 +256,7 @@ function carryFromScope(record: CarryScope, covered: string | null, repo: string
   return item;
 }
 
-/** A scope-open line is admitted only from a scope record whose triggers opened a new scope. */
+/** A scope-open line is admitted only when git, not the record's facts, proves a trigger. */
 function scopeOpenFromScope(
   record: NewScopeRecord,
   covered: string | null,
@@ -267,14 +267,18 @@ function scopeOpenFromScope(
   if (record.event.head !== record.head) throw new Error("a scope-open line needs a scope record of the opened head");
   if (record.previous.head !== covered)
     throw new Error("a scope-open line needs a scope record whose previous.head is the last reviewed head");
-  const reading = readDelta(repo, record.base, record.previous.head, record.event.head);
+  const pin = resolveCommit(repo, baseline.base, "the last reviewed comparison base");
+  const claimed = resolveCommit(repo, record.base, "the scope record's comparison base");
+  const fork = readHead(repo, pin, record.previous.head).merge_base;
+  if (readHead(repo, claimed, record.previous.head).merge_base !== fork)
+    throw new Error("a scope-open line needs a scope record whose base is the last reviewed comparison base");
+  const reading = readDelta(repo, pin, record.previous.head, record.event.head);
   const facts: ScopeFacts = {
     delta: reading.delta,
-    class_rose:
-      baseline.class === null || record.class === null ? null : CLASS_RANK[record.class] > CLASS_RANK[baseline.class],
-    surface_changed: record.review_surface_changed,
-    intent: { before: baseline.intent, now: record.intent },
-    criteria: { before: baseline.criteria, now: record.criteria },
+    class_rose: null,
+    surface_changed: null,
+    intent: { before: null, now: null },
+    criteria: { before: null, now: null },
   };
   const triggers = scopeTriggers(facts, DEFAULT_POLICY);
   const outcome = scopeOutcome({ scope, reviewed: true }, triggers, reading.delta, DEFAULT_POLICY);
@@ -314,6 +318,8 @@ function add(flags: Flags, io: ReviewIo): number {
       if (previousPath === undefined || covered === null)
         throw new UsageError("--previous is required: a scope-open line needs the last reviewed scope record");
       items = [scopeOpenFromScope(parsed, covered, state.scope, readBaseline(previousPath, covered), repo)];
+    } else if ("outcome" in parsed && parsed.outcome === "new-scope") {
+      throw new Error("a scope-open line needs a scope record from ak review scope");
     } else {
       throw new Error("a carry line needs a scope record whose outcome is carry");
     }

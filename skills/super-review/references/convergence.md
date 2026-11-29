@@ -59,7 +59,8 @@ exist, so that each trigger is evaluated. The outcome says what to do:
 | `hold` | Park the change and report it. The lane's captain splits or replans |
 
 A new scope restarts the round count and invalidates the approvals. The findings stay. A pull
-request gets one new scope. A further trigger is a `hold`.
+request gets one new scope. A further trigger is a `hold`. `ledger add` admits a `scope-open` only
+when git proves the trigger; a surface, intent, class or criteria trigger holds for Firstmate.
 
 ## Round 1: the full review
 
