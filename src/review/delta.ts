@@ -194,6 +194,11 @@ export function mergeBase(repo: string, base: string, head: string): string {
   return id;
 }
 
+/** Whether `older` is an ancestor of `newer`, including when they are the same commit. */
+export function isAncestor(repo: string, older: string, newer: string): boolean {
+  return git(repo, ["merge-base", "--is-ancestor", older, newer], [0, 1]).status === 0;
+}
+
 const TRUNK = ["refs/remotes/origin/HEAD", "main", "master"] as const;
 
 /**

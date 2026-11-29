@@ -33,7 +33,7 @@ on `PATH` has the `review` command. The four commands are:
 | Command | What it does |
 |---|---|
 | `ak review scope --ledger <L> --base <merge-base> --head <sha> [--previous <scope.json>]` | Prints what the next round covers |
-| `ak review ledger add --ledger <L> --event <file\|-> [--previous <scope.json>]` | Appends round, verdict, finding, closure, evidence and follow-up lines |
+| `ak review ledger add --ledger <L> --event <file\|-> [--previous <scope.json>] [--base <rev>]` | Appends round, verdict, finding, closure, evidence and follow-up lines |
 | `ak review ledger show --ledger <L>` | Prints the state the lines fold to |
 | `ak review decide --ledger <L> --head <sha> --seats <n> [--missing-evidence <item>]...` | Prints the verdict and the one next action |
 

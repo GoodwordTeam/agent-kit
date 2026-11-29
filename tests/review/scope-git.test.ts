@@ -321,10 +321,7 @@ function previousWithBase(f: ReturnType<typeof fixture>, base: string, path = f.
 }
 
 /** Empty commit after a parked review, then a one-line fix. The carry is a genuine ledger line. */
-function emptyCarryThenFix(
-  f: ReturnType<typeof fixture>,
-  ...flags: string[]
-): { empty: string; previousE: string; fix: string } {
+function emptyCarryThenFix(f: ReturnType<typeof fixture>, ...flags: string[]) {
   f.git("commit", "--allow-empty", "-m", "empty");
   const empty = f.git("rev-parse", "HEAD");
   const carried = f.record(empty, ...flags);
@@ -337,12 +334,7 @@ function emptyCarryThenFix(
 }
 
 /** `ledger add` of a new-scope record with `--base` and `previous.base` both set to `pin`. */
-function forgePin(
-  f: ReturnType<typeof fixture>,
-  scoped: JsonValue,
-  previousE: string,
-  pin: string,
-): Run {
+function forgePin(f: ReturnType<typeof fixture>, scoped: JsonValue, previousE: string, pin: string): Run {
   return ledgerAdd(f, { ...jsonObject(scoped), base: pin }, ["--base", pin], previousWithBase(f, pin, previousE));
 }
 

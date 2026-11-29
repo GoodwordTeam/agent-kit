@@ -53524,6 +53524,9 @@ function mergeBase(repo, base2, head) {
     throw new Error("refusing to merge unrelated histories");
   return id;
 }
+function isAncestor2(repo, older, newer) {
+  return git6(repo, ["merge-base", "--is-ancestor", older, newer], [0, 1]).status === 0;
+}
 var TRUNK = ["refs/remotes/origin/HEAD", "main", "master"];
 function comparisonPin(repo, head, prBase) {
   if (prBase !== undefined)
@@ -54848,12 +54851,41 @@ function refuseUntrustedBase(repo, claimed, pin, covered, kind2) {
     throw new Error(kind2 === "scope-open" ? "a scope-open line needs a scope record whose base is the last reviewed comparison base" : "a carry line needs a scope record whose base is the last reviewed comparison base");
   }
 }
-function carryFromScope(record, covered, baseline, repo, prBase) {
+function reviewedHeads(events) {
+  const covered = [];
+  let first = null;
+  let open = null;
+  for (const event of events) {
+    if (event.kind === "scope-open") {
+      first = null;
+      open = null;
+    } else if (event.kind === "round-open") {
+      open = { head: event.head, imported: event.mode === "import" };
+    } else if (event.kind === "round-close" && open !== null && !open.imported) {
+      covered.push(open.head);
+      first ??= open.head;
+      open = null;
+    } else if (event.kind === "carry") {
+      covered.push(event.head);
+    }
+  }
+  return { first, covered };
+}
+function refuseUnprovenPin(repo, pin, events, kind2) {
+  const { first, covered } = reviewedHeads(events);
+  const lineage = first !== null && pin !== first && isAncestor2(repo, pin, first);
+  const already = covered.some((head) => isAncestor2(repo, head, pin));
+  if (!lineage || already) {
+    throw new Error(kind2 === "scope-open" ? "a scope-open line needs a comparison pin that is a strict ancestor of the first reviewed head of the current scope, not a commit the ledger already covers" : "a carry line needs a comparison pin that is a strict ancestor of the first reviewed head of the current scope, not a commit the ledger already covers");
+  }
+}
+function carryFromScope(record, covered, baseline, repo, events, prBase) {
   if (record.event.head !== record.head)
     throw new Error("a carry line needs a scope record of the carried head");
   if (record.previous.head !== covered)
     throw new Error("a carry line needs a scope record whose previous.head is the last reviewed head");
   const pin = comparisonPin(repo, covered, prBase);
+  refuseUnprovenPin(repo, pin, events, "carry");
   refuseUntrustedBase(repo, baseline.base, pin, covered, "carry");
   refuseUntrustedBase(repo, record.base, pin, covered, "carry");
   const reading = readDelta(repo, record.base, record.previous.head, record.event.head);
@@ -54862,12 +54894,13 @@ function carryFromScope(record, covered, baseline, repo, prBase) {
   const item = { kind: "carry", head: record.event.head };
   return item;
 }
-function scopeOpenFromScope(record, covered, scope2, baseline, repo, prBase) {
+function scopeOpenFromScope(record, covered, scope2, baseline, repo, events, prBase) {
   if (record.event.head !== record.head)
     throw new Error("a scope-open line needs a scope record of the opened head");
   if (record.previous.head !== covered)
     throw new Error("a scope-open line needs a scope record whose previous.head is the last reviewed head");
   const pin = comparisonPin(repo, covered, prBase);
+  refuseUnprovenPin(repo, pin, events, "scope-open");
   refuseUntrustedBase(repo, baseline.base, pin, covered, "scope-open");
   refuseUntrustedBase(repo, record.base, pin, covered, "scope-open");
   const reading = readDelta(repo, record.base, record.previous.head, record.event.head);
@@ -54912,11 +54945,13 @@ function add(flags, io) {
     if (asCarry(parsed)) {
       if (previousPath === undefined || covered === null)
         throw new UsageError("--previous is required: a carry line needs the last reviewed scope record");
-      items2 = [carryFromScope(parsed, covered, readBaseline(previousPath, covered), repo, prBase)];
+      items2 = [carryFromScope(parsed, covered, readBaseline(previousPath, covered), repo, before.events, prBase)];
     } else if (asOpened(parsed)) {
       if (previousPath === undefined || covered === null)
         throw new UsageError("--previous is required: a scope-open line needs the last reviewed scope record");
-      items2 = [scopeOpenFromScope(parsed, covered, state.scope, readBaseline(previousPath, covered), repo, prBase)];
+      items2 = [
+        scopeOpenFromScope(parsed, covered, state.scope, readBaseline(previousPath, covered), repo, before.events, prBase)
+      ];
     } else if ("outcome" in parsed && parsed.outcome === "new-scope") {
       throw new Error("a scope-open line needs a scope record from ak review scope");
     } else {

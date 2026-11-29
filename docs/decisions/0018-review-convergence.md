@@ -198,8 +198,10 @@ The scope command makes these readings, held by `tests/review/scope.test.ts` and
 - **A trigger with no scope left is the outcome `hold`.** The command appends nothing: the caller
   records a `scope-open` line or a `carry` line from the record's `event`. `ledger add` re-checks
   the record against git, takes the comparison base from git rather than the record (`--base` when
-  the controller supplies the PR base ref, else origin/HEAD, else main, else master), refuses a raw
-  scope-open, and does not open a second scope from a surface, intent, class or criteria trigger
+  the controller supplies the PR base ref, else origin/HEAD, else main, else master), and admits
+  that pin only when the ledger's covered heads prove it is the PR base: a strict ancestor of the
+  first reviewed head of the current scope, never a commit the ledger already covers. It refuses a
+  raw scope-open, and does not open a second scope from a surface, intent, class or criteria trigger
   (those hold for Firstmate).
 - **The size guard of the plan is not here.** A later change reads the changed-line count this
   record prints.
