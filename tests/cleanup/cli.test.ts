@@ -12,7 +12,13 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-import { CLEANUP_APPLY_REFUSED, CLEANUP_USAGE, runCleanup, type CleanupOptions } from "../../src/cleanup/cli.ts";
+import {
+  CLEANUP_APPLY_REFUSED,
+  CLEANUP_USAGE,
+  procLiveCwds,
+  runCleanup,
+  type CleanupOptions,
+} from "../../src/cleanup/cli.ts";
 import { parseJson } from "../helpers/json.ts";
 import { processScratch } from "../helpers/process-tmp.ts";
 
@@ -700,6 +706,59 @@ describe("ak cleanup review round 2", () => {
     expect(result.text).toContain(`hold  git-worktree  ${wt}`);
     expect(result.text).toContain("hold=unowned");
     expect(existsSync(wt)).toBe(true);
+  });
+
+  test("C2-T procLiveCwds reads a fake proc root", () => {
+    const live = processScratch("proc-live-");
+    const liveReal = realpathSync(live);
+    const readable = processScratch("fake-proc-a-");
+    mkdirSync(join(readable, "42"));
+    symlinkSync(liveReal, join(readable, "42", "cwd"));
+    writeFileSync(join(readable, "cpuinfo"), "x\n");
+    mkdirSync(join(readable, "self"));
+    expect(procLiveCwds(readable)).toEqual({ paths: [liveReal], complete: true });
+
+    const incomplete = processScratch("fake-proc-b-");
+    mkdirSync(join(incomplete, "7"));
+    symlinkSync(liveReal, join(incomplete, "7", "cwd"));
+    mkdirSync(join(incomplete, "8"));
+    mkdirSync(join(incomplete, "8", "cwd"));
+    expect(procLiveCwds(incomplete)).toEqual({ paths: [liveReal], complete: false });
+
+    const missingCwd = processScratch("fake-proc-c-");
+    mkdirSync(join(missingCwd, "9"));
+    symlinkSync(liveReal, join(missingCwd, "9", "cwd"));
+    mkdirSync(join(missingCwd, "10"));
+    expect(procLiveCwds(missingCwd)).toEqual({ paths: [liveReal], complete: true });
+  });
+
+  test("C2-T a fake procRoot drives apply through procLiveCwds", () => {
+    const live = processScratch("proc-apply-live-");
+    const liveReal = realpathSync(live);
+    const incomplete = processScratch("fake-proc-apply-b-");
+    mkdirSync(join(incomplete, "7"));
+    symlinkSync(liveReal, join(incomplete, "7", "cwd"));
+    mkdirSync(join(incomplete, "8"));
+    mkdirSync(join(incomplete, "8", "cwd"));
+    const held = fixture();
+    const staleHold = join(held.tmp, "ak-review-stale");
+    writeOwned(staleHold);
+    const holdResult = ttyApply(held, { liveCwds: undefined, procRoot: incomplete });
+    expect(holdResult.code).toBe(0);
+    expect(holdResult.text).toContain(`hold  ak-temp  ${staleHold}`);
+    expect(holdResult.text).toContain("hold=unsure-liveness");
+    expect(existsSync(staleHold)).toBe(true);
+
+    const readable = processScratch("fake-proc-apply-a-");
+    mkdirSync(join(readable, "42"));
+    symlinkSync(liveReal, join(readable, "42", "cwd"));
+    const removed = fixture();
+    const staleRemove = join(removed.tmp, "ak-review-stale");
+    writeOwned(staleRemove);
+    const removeResult = ttyApply(removed, { liveCwds: undefined, procRoot: readable });
+    expect(removeResult.code).toBe(0);
+    expect(existsSync(staleRemove)).toBe(false);
+    expect(removeResult.text).toContain(`deleted  ak-temp  ${staleRemove}`);
   });
 
   test("F1 a .work symlink inside the git toplevel is held", () => {
