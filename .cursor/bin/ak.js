@@ -40881,8 +40881,9 @@ function selfUid() {
     return "unsure";
   return getuid();
 }
-function procLiveCwds() {
-  if (!existsSync8("/proc"))
+var PROC_ROOT = "/proc";
+function procLiveCwds(procRoot = PROC_ROOT) {
+  if (!existsSync8(procRoot))
     return "unsure";
   const uid = selfUid();
   if (uid === "unsure")
@@ -40892,7 +40893,7 @@ function procLiveCwds() {
   let complete = true;
   let names;
   try {
-    names = readdirSync2("/proc");
+    names = readdirSync2(procRoot);
   } catch {
     return "unsure";
   }
@@ -40901,10 +40902,13 @@ function procLiveCwds() {
       continue;
     pids += 1;
     try {
-      cwds.push(readlinkSync3(join11("/proc", name, "cwd")));
-    } catch {
+      cwds.push(readlinkSync3(join11(procRoot, name, "cwd")));
+    } catch (cause) {
+      if (cause instanceof Error && "code" in cause && (cause.code === "ENOENT" || cause.code === "ESRCH")) {
+        continue;
+      }
       try {
-        if (lstatSync5(join11("/proc", name)).uid === uid)
+        if (lstatSync5(join11(procRoot, name)).uid === uid)
           complete = false;
       } catch {}
     }
@@ -41559,7 +41563,7 @@ function runCleanup(argv, options) {
   const nowMs = options.nowMs ?? Date.now();
   const tmp = options.tmpdir ?? tmpdir2();
   const unsafeTmp = tmpdirUnsafe(tmp);
-  const cwds = options.liveCwds === undefined ? procLiveCwds() : cwdListOf(options.liveCwds());
+  const cwds = options.liveCwds === undefined ? procLiveCwds(options.procRoot) : cwdListOf(options.liveCwds());
   const ghPr = options.ghPr ?? defaultGhPr;
   let items = classifyCleanup(gather(options, nowMs, tmp, cwds, ghPr, unsafeTmp));
   if (args.apply) {
@@ -41591,7 +41595,7 @@ function runCleanup(argv, options) {
       options.io.out(`hold  ${item.class}  ${item.path}  re-check refused delete`);
       continue;
     }
-    const fresh = holdReceiptTargets(classifyCleanup(gather(options, options.nowMs ?? Date.now(), tmp, options.liveCwds === undefined ? procLiveCwds() : cwdListOf(options.liveCwds()), ghPr, tmpdirUnsafe(tmp))), receiptPath);
+    const fresh = holdReceiptTargets(classifyCleanup(gather(options, options.nowMs ?? Date.now(), tmp, options.liveCwds === undefined ? procLiveCwds(options.procRoot) : cwdListOf(options.liveCwds()), ghPr, tmpdirUnsafe(tmp))), receiptPath);
     if (!removableKeys(fresh).has(`${item.class}\x00${item.path}`)) {
       options.io.out(`hold  ${item.class}  ${item.path}  re-check refused delete`);
       continue;

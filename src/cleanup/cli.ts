@@ -52,6 +52,7 @@ export interface CleanupOptions {
   stdoutTty?: boolean;
   liveCwds?: () => LiveCwdsResult;
   ghPr?: (head: string) => GhPrResult;
+  procRoot?: string;
 }
 
 const USAGE = [
@@ -122,14 +123,17 @@ function selfUid(): number | "unsure" {
   return getuid();
 }
 
+const PROC_ROOT = "/proc";
+
 /**
  * Readable process current directories.
  * A /proc/<pid>/cwd this user owns and cannot read marks the list incomplete, so
  * unmatched paths are held unsure. A matching cwd is still live.
  * A pid owned by another uid that cannot be read is skipped.
+ * ENOENT and ESRCH on cwd (the pid is gone) are skipped and do not mark the list incomplete.
  */
-export function procLiveCwds(): CwdList | "unsure" {
-  if (!existsSync("/proc")) return "unsure";
+export function procLiveCwds(procRoot = PROC_ROOT): CwdList | "unsure" {
+  if (!existsSync(procRoot)) return "unsure";
   const uid = selfUid();
   if (uid === "unsure") return "unsure";
   let pids = 0;
@@ -137,7 +141,7 @@ export function procLiveCwds(): CwdList | "unsure" {
   let complete = true;
   let names: string[];
   try {
-    names = readdirSync("/proc");
+    names = readdirSync(procRoot);
   } catch {
     return "unsure";
   }
@@ -145,10 +149,13 @@ export function procLiveCwds(): CwdList | "unsure" {
     if (!/^[0-9]+$/.test(name)) continue;
     pids += 1;
     try {
-      cwds.push(readlinkSync(join("/proc", name, "cwd")));
-    } catch {
+      cwds.push(readlinkSync(join(procRoot, name, "cwd")));
+    } catch (cause) {
+      if (cause instanceof Error && "code" in cause && (cause.code === "ENOENT" || cause.code === "ESRCH")) {
+        continue;
+      }
       try {
-        if (lstatSync(join("/proc", name)).uid === uid) complete = false;
+        if (lstatSync(join(procRoot, name)).uid === uid) complete = false;
       } catch {
         // The pid exited between readdir and lstat.
       }
@@ -844,7 +851,7 @@ export function runCleanup(argv: readonly string[], options: CleanupOptions): nu
   const nowMs = options.nowMs ?? Date.now();
   const tmp = options.tmpdir ?? tmpdir();
   const unsafeTmp = tmpdirUnsafe(tmp);
-  const cwds = options.liveCwds === undefined ? procLiveCwds() : cwdListOf(options.liveCwds());
+  const cwds = options.liveCwds === undefined ? procLiveCwds(options.procRoot) : cwdListOf(options.liveCwds());
   const ghPr = options.ghPr ?? defaultGhPr;
   let items = classifyCleanup(gather(options, nowMs, tmp, cwds, ghPr, unsafeTmp));
   if (args.apply) {
@@ -884,7 +891,7 @@ export function runCleanup(argv: readonly string[], options: CleanupOptions): nu
           options,
           options.nowMs ?? Date.now(),
           tmp,
-          options.liveCwds === undefined ? procLiveCwds() : cwdListOf(options.liveCwds()),
+          options.liveCwds === undefined ? procLiveCwds(options.procRoot) : cwdListOf(options.liveCwds()),
           ghPr,
           tmpdirUnsafe(tmp),
         ),
