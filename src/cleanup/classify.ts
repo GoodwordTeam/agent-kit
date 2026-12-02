@@ -23,6 +23,11 @@ export const SKIPPED_SLICE_CLASSES = ["orca", "herdr", "tmux", "chrome"] as cons
 
 export const SKIPPED_SLICE_REASON = "not implemented in this slice (fail closed)";
 
+/** Value written as `.ak-owned` `tool`. Nothing in `src/` writes the marker today. */
+export const AK_OWNED_TOOL = "ak";
+
+export const RESERVED_WORK_NAMES = ["orca", "herdr", "tmux", "chrome", "chromium"] as const;
+
 export type CleanupClass = "ak-temp" | "work-dir" | "git-worktree" | (typeof SKIPPED_SLICE_CLASSES)[number];
 
 export type PlanAction = "remove" | "hold" | "skip" | "absent";
@@ -40,7 +45,13 @@ export type HoldReason =
   | "parse-error"
   | "unknown-name"
   | "unsure-liveness"
-  | "path-escape";
+  | "path-escape"
+  | "tracked"
+  | "not-ignored"
+  | "reserved-name"
+  | "receipt-inside-target";
+
+export type MarkerParse = AkOwnedMarker | null | "invalid" | "unowned";
 
 export type Trilean = boolean | "unsure";
 
@@ -61,7 +72,7 @@ export interface TempDirEntry {
   name: string;
   path: string;
   mtimeMs: number;
-  marker: AkOwnedMarker | null | "invalid";
+  marker: MarkerParse;
   live: Liveness;
   exists: boolean;
   escaped: boolean;
@@ -74,11 +85,13 @@ export interface WorkDirEntry {
   live: Liveness;
   exists: boolean;
   escaped: boolean;
+  ignored: Trilean;
+  tracked: Trilean;
 }
 
 export interface WorktreeFacts {
   path: string;
-  owned: AkOwnedMarker | null | "invalid";
+  owned: MarkerParse;
   dirty: Trilean;
   stash: Trilean;
   mergedIntoOriginHead: Trilean;
@@ -96,6 +109,9 @@ export interface CleanupListings {
   workDirs: readonly WorkDirEntry[];
   porcelain: string;
   worktreeFacts: readonly WorktreeFacts[];
+  workParent: { path: string; escaped: boolean } | null;
+  tmpdirUnsafe: boolean;
+  tmpdirPath: string;
 }
 
 export interface PlanItem {
@@ -168,14 +184,26 @@ function skip(classId: (typeof SKIPPED_SLICE_CLASSES)[number]): PlanItem {
   };
 }
 
+function markerClassHold(classId: "ak-temp" | "work-dir" | "git-worktree", marker: MarkerParse): HoldReason | null {
+  if (marker === "unowned") return "unowned";
+  if (marker === "invalid") return "parse-error";
+  if (marker === null) return null;
+  if (marker.tool !== AK_OWNED_TOOL || marker.class !== classId) return "unowned";
+  return null;
+}
+
 function classifyTemp(entry: TempDirEntry, nowMs: number): PlanItem {
   if (tempPrefixOf(entry.name) === null) {
     return hold("ak-temp", entry.path, "name is not an ak temp prefix", "unknown-name");
   }
   if (!entry.exists) return absent("ak-temp", entry.path);
   if (entry.escaped) return hold("ak-temp", entry.path, "realpath leaves the temp parent", "path-escape");
-  if (entry.marker === "invalid") {
+  const owned = markerClassHold("ak-temp", entry.marker);
+  if (owned === "parse-error") {
     return hold("ak-temp", entry.path, "unreadable .ak-owned marker", "parse-error");
+  }
+  if (owned === "unowned") {
+    return hold("ak-temp", entry.path, "marker is not an ak-owned temp dir", "unowned");
   }
   const living = liveHold(entry.live, false);
   if (living !== null) {
@@ -194,8 +222,19 @@ function classifyTemp(entry: TempDirEntry, nowMs: number): PlanItem {
   return remove("ak-temp", entry.path, why, `rm -rf -- ${entry.path}`);
 }
 
+function reservedWorkName(name: string): boolean {
+  const lower = name.toLowerCase();
+  for (const reserved of RESERVED_WORK_NAMES) {
+    if (reserved === lower) return true;
+  }
+  return false;
+}
+
 function classifyWorkDir(entry: WorkDirEntry, nowMs: number): PlanItem {
   if (!entry.exists) return absent("work-dir", entry.path);
+  if (reservedWorkName(entry.name)) {
+    return hold("work-dir", entry.path, "name is reserved for a skipped class", "reserved-name");
+  }
   if (entry.escaped) return hold("work-dir", entry.path, "realpath leaves .work", "path-escape");
   const living = liveHold(entry.live, false);
   if (living !== null) {
@@ -208,6 +247,12 @@ function classifyWorkDir(entry: WorkDirEntry, nowMs: number): PlanItem {
   }
   if (nowMs - entry.mtimeMs < STALE_MS) {
     return hold("work-dir", entry.path, "younger than 24h", "too-recent");
+  }
+  if (entry.tracked !== false) {
+    return hold("work-dir", entry.path, "path is tracked in git", "tracked");
+  }
+  if (entry.ignored !== true) {
+    return hold("work-dir", entry.path, "path is not gitignored", "not-ignored");
   }
   return remove("work-dir", entry.path, "unused gitignored .work entry", `rm -rf -- ${entry.path}`);
 }
@@ -274,10 +319,13 @@ function classifyWorktree(tree: ParsedWorktree, facts: WorktreeFacts | null): Pl
   }
   if (tree.main) return hold("git-worktree", tree.path, "main worktree", "main-tree");
   if (facts.bare || tree.bare) return hold("git-worktree", tree.path, "bare worktree", "parse-error");
-  if (facts.owned === "invalid") {
+  const owned = markerClassHold("git-worktree", facts.owned);
+  if (owned === "parse-error") {
     return hold("git-worktree", tree.path, "unreadable .ak-owned marker", "parse-error");
   }
-  if (facts.owned === null) return hold("git-worktree", tree.path, "unmarked worktree", "unowned");
+  if (owned === "unowned" || facts.owned === null) {
+    return hold("git-worktree", tree.path, "unmarked worktree", "unowned");
+  }
   const living = liveHold(facts.live, facts.locked || tree.locked);
   if (living !== null) {
     return hold(
@@ -306,8 +354,16 @@ function classifyWorktree(tree: ParsedWorktree, facts: WorktreeFacts | null): Pl
 
 export function classifyCleanup(listings: CleanupListings): PlanItem[] {
   const items: PlanItem[] = [];
-  for (const entry of listings.temps) items.push(classifyTemp(entry, listings.nowMs));
-  for (const entry of listings.workDirs) items.push(classifyWorkDir(entry, listings.nowMs));
+  if (listings.tmpdirUnsafe) {
+    items.push(hold("ak-temp", listings.tmpdirPath, "tmpdir is unsafe", "path-escape"));
+  } else {
+    for (const entry of listings.temps) items.push(classifyTemp(entry, listings.nowMs));
+  }
+  if (listings.workParent?.escaped === true) {
+    items.push(hold("work-dir", listings.workParent.path, "realpath leaves the git toplevel", "path-escape"));
+  } else {
+    for (const entry of listings.workDirs) items.push(classifyWorkDir(entry, listings.nowMs));
+  }
   const trees = parseWorktreePorcelain(listings.porcelain);
   if (trees === "invalid") {
     items.push(hold("git-worktree", "-", "git worktree list --porcelain is unreadable", "parse-error"));

@@ -17,7 +17,7 @@ import {
 
 const NOW = 1_700_000_000_000;
 const OWNED: AkOwnedMarker = {
-  tool: "ak-review",
+  tool: "ak",
   class: "ak-temp",
   run_id: "run-1",
   created_at: "2020-01-01T00:00:00.000Z",
@@ -55,6 +55,8 @@ function workDir(partial: Partial<WorkDirEntry> & Pick<WorkDirEntry, "name" | "p
     live: DEAD,
     exists: true,
     escaped: false,
+    ignored: true,
+    tracked: false,
     ...partial,
   };
 }
@@ -96,6 +98,9 @@ function listings(partial: Partial<CleanupListings> = {}): CleanupListings {
     workDirs: [],
     porcelain: porcelain("/repo", "/wt"),
     worktreeFacts: [facts("/repo"), facts("/wt")],
+    workParent: null,
+    tmpdirUnsafe: false,
+    tmpdirPath: "/tmp",
     ...partial,
   };
 }

@@ -356,7 +356,7 @@ bun run ak kb check <project-dir>       # a project's knowledgebase binding, and
 bun run ak cleanup                      # dry-run leftovers this package created; delete only with --apply --receipt <path> from a human tty
 ```
 
-`ak cleanup` prints a plan of leftover temp dirs, gitignored `.work/` entries and git worktrees this package created. Dry-run is the default and writes nothing. `--apply --receipt <file>` deletes only after a human tty re-check. It never removes live workers, unmerged work, unmarked Firstmate worktrees, Orca, herdr, tmux sessions or Chrome caches. `lesson.capture` stays inside super-ship. Cleanup runs after that capture, not instead of it.
+`ak cleanup` prints a plan of leftover temp dirs, gitignored `.work/` entries and git worktrees this package created. Dry-run is the default and writes nothing. `--apply --receipt <file>` deletes only from a human tty on stdin and stdout after a live re-check. It never removes live workers, unmerged work, unmarked Firstmate worktrees, Orca, herdr, tmux sessions or Chrome caches. A `/proc/<pid>/cwd` this user owns and cannot read makes liveness unsure for paths that do not match a readable cwd. Other users' pids that cannot be read are skipped. `lesson.capture` stays inside super-ship. Cleanup runs after that capture, not instead of it.
 
 `bun run test` runs every test file once. The ordinary lane uses four parallel workers
 when the one-minute load average per CPU is below 2, two workers from 2 up to 4, and one

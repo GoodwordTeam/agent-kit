@@ -13,19 +13,21 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  unlinkSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { isInside } from "../util/fs.ts";
 import {
+  AK_OWNED_TOOL,
   classifyCleanup,
   parseWorktreePorcelain,
   strictlyInside,
   tempPrefixOf,
-  type AkOwnedMarker,
   type CleanupListings,
   type Liveness,
+  type MarkerParse,
   type PlanItem,
   type TempDirEntry,
   type Trilean,
@@ -59,10 +61,12 @@ const USAGE = [
   "",
   "Classes: ak temp dirs, gitignored .work/ entries, ak-owned git worktrees.",
   "Orca, herdr, tmux and Chrome are listed as skipped and never deleted.",
-  "Dry-run is the default. --apply is refused without a human tty, and under autopilot.",
+  "Dry-run is the default. --apply is refused without a human tty on stdin and stdout.",
 ];
 
 const APPLY_REFUSED = "ak cleanup: --apply needs a human tty on stdin and stdout; nothing deleted";
+const TMPDIR_UNSAFE = "ak cleanup: tmpdir is unsafe; nothing deleted";
+const RECEIPT_WRITE_FAILED = "ak cleanup: deleted a path but could not write the receipt; nothing more deleted";
 
 function usage(io: CleanupIo, message: string): number {
   io.err(`ak cleanup: ${message}`);
@@ -84,8 +88,9 @@ interface SpawnedGit {
   stderr: string;
 }
 
-function git(cwd: string, args: readonly string[]): SpawnedGit {
-  const run = spawnSync("git", ["--literal-pathspecs", "-C", cwd, ...args], {
+function git(cwd: string, args: readonly string[], literalPathspecs = true): SpawnedGit {
+  const argv = literalPathspecs ? ["--literal-pathspecs", "-C", cwd, ...args] : ["-C", cwd, ...args];
+  const run = spawnSync("git", argv, {
     encoding: "utf8",
     env: gitEnv(),
   });
@@ -93,16 +98,42 @@ function git(cwd: string, args: readonly string[]): SpawnedGit {
 }
 
 function defaultGhPr(head: string): GhPrResult {
-  const run = spawnSync("gh", ["pr", "list", "--head", head, "--state", "open"], { encoding: "utf8" });
-  if ((run.status ?? 1) !== 0) return "failed";
-  return run.stdout.trim() === "" ? "none" : "open";
+  const run = spawnSync("gh", ["pr", "list", "--state", "open", "--json", "number", `--head=${head}`], {
+    encoding: "utf8",
+    env: process.env,
+  });
+  if (run.error !== undefined || (run.status ?? 1) !== 0) return "failed";
+  const text = run.stdout.trim();
+  if (text === "") return "failed";
+  let value: unknown;
+  try {
+    value = JSON.parse(run.stdout);
+  } catch {
+    return "failed";
+  }
+  if (!Array.isArray(value)) return "failed";
+  return value.length === 0 ? "none" : "open";
 }
 
-/** Readable process current directories. Unsure when /proc cannot be trusted. */
-export function procLiveCwds(): string[] | "unsure" {
+function selfUid(): number | "unsure" {
+  const getuid = process.getuid;
+  if (getuid === undefined) return "unsure";
+  return getuid();
+}
+
+/**
+ * Readable process current directories.
+ * A /proc/<pid>/cwd this user owns and cannot read marks the list incomplete, so
+ * unmatched paths are held unsure. A matching cwd is still live.
+ * A pid owned by another uid that cannot be read is skipped.
+ */
+export function procLiveCwds(): CwdList | "unsure" {
   if (!existsSync("/proc")) return "unsure";
+  const uid = selfUid();
+  if (uid === "unsure") return "unsure";
   let pids = 0;
   const cwds: string[] = [];
+  let complete = true;
   let names: string[];
   try {
     names = readdirSync("/proc");
@@ -115,11 +146,16 @@ export function procLiveCwds(): string[] | "unsure" {
     try {
       cwds.push(readlinkSync(join("/proc", name, "cwd")));
     } catch {
-      // Permission or a pid that exited.
+      try {
+        if (lstatSync(join("/proc", name)).uid === uid) complete = false;
+      } catch {
+        // The pid exited between readdir and lstat.
+      }
     }
   }
-  if (pids === 0 || cwds.length === 0) return "unsure";
-  return cwds;
+  if (pids === 0) return "unsure";
+  if (cwds.length === 0) return "unsure";
+  return { paths: cwds, complete };
 }
 
 function isNonemptyString(value: unknown): value is string {
@@ -139,24 +175,38 @@ function isParsedJsonRow(value: unknown): value is ParsedJsonRow {
   return Object.prototype.toString.call(value) === "[object Object]" && value !== null;
 }
 
-export function parseAkOwnedMarker(text: string): AkOwnedMarker | "invalid" {
+const MARKER_KEYS = new Set(["tool", "class", "run_id", "created_at", "heartbeat_at"]);
+
+function isIsoTimestamp(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(value)) return false;
+  return Number.isFinite(Date.parse(value));
+}
+
+export function parseAkOwnedMarker(text: string): MarkerParse {
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
     return "invalid";
   }
-  if (!isParsedJsonRow(value)) return "invalid";
+  if (!isParsedJsonRow(value)) return "unowned";
   const row = value;
+  for (const key of Object.keys(row)) {
+    if (!MARKER_KEYS.has(key)) return "unowned";
+  }
   if (
     !isNonemptyString(row.tool) ||
+    row.tool !== AK_OWNED_TOOL ||
     !isNonemptyString(row.class) ||
     !isNonemptyString(row.run_id) ||
-    !isNonemptyString(row.created_at)
+    !isNonemptyString(row.created_at) ||
+    !isIsoTimestamp(row.created_at)
   ) {
-    return "invalid";
+    return "unowned";
   }
-  if (row.heartbeat_at !== undefined && !isNonemptyString(row.heartbeat_at)) return "invalid";
+  if (row.heartbeat_at !== undefined && (!isNonemptyString(row.heartbeat_at) || !isIsoTimestamp(row.heartbeat_at))) {
+    return "unowned";
+  }
   return row.heartbeat_at === undefined
     ? { tool: row.tool, class: row.class, run_id: row.run_id, created_at: row.created_at }
     : {
@@ -168,7 +218,7 @@ export function parseAkOwnedMarker(text: string): AkOwnedMarker | "invalid" {
       };
 }
 
-function readMarker(dir: string): AkOwnedMarker | null | "invalid" {
+function readMarker(dir: string): MarkerParse {
   const file = join(dir, ".ak-owned");
   if (!existsSync(file)) return null;
   try {
@@ -183,7 +233,7 @@ function parseIsoMs(value: string): number | "invalid" {
   return Number.isFinite(ms) ? ms : "invalid";
 }
 
-function heartbeatRecent(dir: string, marker: AkOwnedMarker | null | "invalid", nowMs: number): Trilean {
+function heartbeatRecent(dir: string, marker: MarkerParse, nowMs: number): Trilean {
   const file = join(dir, ".ak-heartbeat");
   if (existsSync(file)) {
     try {
@@ -192,7 +242,9 @@ function heartbeatRecent(dir: string, marker: AkOwnedMarker | null | "invalid", 
       return "unsure";
     }
   }
-  if (marker === null || marker === "invalid" || marker.heartbeat_at === undefined) return false;
+  if (marker === null || marker === "invalid" || marker === "unowned" || marker.heartbeat_at === undefined) {
+    return false;
+  }
   const at = parseIsoMs(marker.heartbeat_at);
   if (at === "invalid") return "unsure";
   return nowMs - at < STALE_HEARTBEAT_MS;
@@ -208,11 +260,34 @@ function escapedFrom(path: string, parent: string): boolean {
   }
 }
 
-function cwdInside(path: string, cwds: readonly string[] | "unsure"): Trilean {
+interface CwdList {
+  paths: readonly string[];
+  complete: boolean;
+}
+
+function cwdListOf(value: readonly string[] | "unsure"): CwdList | "unsure" {
+  if (value === "unsure") return "unsure";
+  return { paths: value, complete: true };
+}
+
+function cwdInside(path: string, cwds: CwdList | "unsure"): Trilean {
   if (cwds === "unsure") return "unsure";
-  for (const cwd of cwds) {
-    if (cwd === path || isInside(cwd, path)) return true;
+  let target: string;
+  try {
+    target = realpathSync(path);
+  } catch {
+    return "unsure";
   }
+  for (const cwd of cwds.paths) {
+    let resolved: string;
+    try {
+      resolved = realpathSync(cwd);
+    } catch {
+      resolved = cwd;
+    }
+    if (resolved === target || isInside(resolved, target)) return true;
+  }
+  if (!cwds.complete) return "unsure";
   return false;
 }
 
@@ -225,16 +300,23 @@ function lexists(path: string): boolean {
   }
 }
 
-function liveness(
-  path: string,
-  marker: AkOwnedMarker | null | "invalid",
-  nowMs: number,
-  cwds: readonly string[] | "unsure",
-): Liveness {
+function liveness(path: string, marker: MarkerParse, nowMs: number, cwds: CwdList | "unsure"): Liveness {
   return { cwdInside: cwdInside(path, cwds), heartbeatRecent: heartbeatRecent(path, marker, nowMs) };
 }
 
-function listTemps(parent: string, nowMs: number, cwds: readonly string[] | "unsure"): TempDirEntry[] {
+function ownedDirectory(path: string): boolean {
+  try {
+    const st = lstatSync(path);
+    if (st.isSymbolicLink() || !st.isDirectory()) return false;
+    const uid = selfUid();
+    if (uid === "unsure") return false;
+    return st.uid === uid;
+  } catch {
+    return false;
+  }
+}
+
+function listTemps(parent: string, nowMs: number, cwds: CwdList | "unsure"): TempDirEntry[] {
   const entries: TempDirEntry[] = [];
   let names: string[];
   try {
@@ -251,29 +333,80 @@ function listTemps(parent: string, nowMs: number, cwds: readonly string[] | "uns
     } catch {
       mtimeMs = 0;
     }
-    const marker = lexists(path) ? readMarker(path) : null;
+    const present = lexists(path);
+    const marker = present ? readMarker(path) : null;
+    const ours = present && ownedDirectory(path);
     entries.push({
       name,
       path,
       mtimeMs,
-      marker,
+      marker: ours ? marker : marker === null ? "unowned" : marker,
       live: liveness(path, marker, nowMs, cwds),
-      exists: lexists(path),
-      escaped: lexists(path) && escapedFrom(path, parent),
+      exists: present,
+      escaped: present && (!ours || escapedFrom(path, parent)),
     });
   }
   return entries;
 }
 
-function listWorkDirs(root: string, nowMs: number, cwds: readonly string[] | "unsure"): WorkDirEntry[] {
+interface WorkDirListing {
+  parent: { path: string; escaped: boolean } | null;
+  entries: WorkDirEntry[];
+}
+
+function gitToplevel(cwd: string): string | null {
+  const run = git(cwd, ["rev-parse", "--show-toplevel"]);
+  if (run.status !== 0) return null;
+  const top = run.stdout.trim();
+  if (top === "") return null;
+  try {
+    return realpathSync(top);
+  } catch {
+    return null;
+  }
+}
+
+function workParentEscaped(root: string, parent: string): boolean {
+  try {
+    if (lstatSync(parent).isSymbolicLink()) return true;
+  } catch {
+    return true;
+  }
+  const top = gitToplevel(root);
+  if (top === null) return true;
+  try {
+    const real = realpathSync(parent);
+    return real !== top && !strictlyInside(real, top);
+  } catch {
+    return true;
+  }
+}
+
+interface IgnoreState {
+  ignored: Trilean;
+  tracked: Trilean;
+}
+
+function ignoreState(root: string, path: string): IgnoreState {
+  const rel = relative(root, path);
+  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return { ignored: "unsure", tracked: "unsure" };
+  const ignoredRun = git(root, ["check-ignore", "-q", "--", rel], false);
+  const ignored: Trilean = ignoredRun.status === 0 ? true : ignoredRun.status === 1 ? false : "unsure";
+  const listed = git(root, ["ls-files", "--", rel], false);
+  const tracked: Trilean = listed.status !== 0 ? "unsure" : listed.stdout.trim() !== "";
+  return { ignored, tracked };
+}
+
+function listWorkDirs(root: string, nowMs: number, cwds: CwdList | "unsure"): WorkDirListing {
   const parent = join(root, ".work");
   const entries: WorkDirEntry[] = [];
-  if (!existsSync(parent)) return entries;
+  if (!lexists(parent)) return { parent: null, entries };
+  if (workParentEscaped(root, parent)) return { parent: { path: parent, escaped: true }, entries };
   let names: string[];
   try {
     names = readdirSync(parent);
   } catch {
-    return entries;
+    return { parent: { path: parent, escaped: true }, entries };
   }
   for (const name of names) {
     const path = join(parent, name);
@@ -283,6 +416,7 @@ function listWorkDirs(root: string, nowMs: number, cwds: readonly string[] | "un
     } catch {
       mtimeMs = 0;
     }
+    const gitState = ignoreState(root, path);
     entries.push({
       name,
       path,
@@ -290,9 +424,11 @@ function listWorkDirs(root: string, nowMs: number, cwds: readonly string[] | "un
       live: liveness(path, readMarker(path), nowMs, cwds),
       exists: lexists(path),
       escaped: lexists(path) && escapedFrom(path, parent),
+      ignored: gitState.ignored,
+      tracked: gitState.tracked,
     });
   }
-  return entries;
+  return { parent: { path: parent, escaped: false }, entries };
 }
 
 function mergedIntoOriginHead(path: string): Trilean {
@@ -310,19 +446,21 @@ function openPrOf(branch: string | null, ghPr: (head: string) => GhPrResult): bo
   return false;
 }
 
-function isMarkerStatusLine(line: string): boolean {
-  const path = line.length >= 3 ? line.slice(3) : line;
-  return (
-    path === ".ak-owned" || path === ".ak-heartbeat" || path.endsWith("/.ak-owned") || path.endsWith("/.ak-heartbeat")
-  );
+function porcelainStatusPath(line: string): string | null {
+  if (line.length < 4 || line[2] !== " ") return null;
+  const rest = line.slice(3);
+  if (rest.startsWith('"') || rest.includes(" -> ")) return null;
+  return rest;
 }
 
 function dirtyOf(path: string): Trilean {
-  const run = git(path, ["status", "--porcelain"]);
+  const run = git(path, ["status", "--porcelain", "--untracked-files=all", "--ignored"]);
   if (run.status !== 0) return "unsure";
   for (const line of run.stdout.split("\n")) {
     if (line === "") continue;
-    if (isMarkerStatusLine(line)) continue;
+    const entry = porcelainStatusPath(line);
+    if (entry === null) return "unsure";
+    if (entry === ".ak-owned") continue;
     return true;
   }
   return false;
@@ -331,7 +469,7 @@ function dirtyOf(path: string): Trilean {
 function worktreeFacts(
   porcelain: string,
   nowMs: number,
-  cwds: readonly string[] | "unsure",
+  cwds: CwdList | "unsure",
   ghPr: (head: string) => GhPrResult,
 ): WorktreeFacts[] {
   const trees = parseWorktreePorcelain(porcelain);
@@ -357,21 +495,59 @@ function worktreeFacts(
   return facts;
 }
 
+function homeRoots(): string[] {
+  const roots: string[] = [];
+  for (const raw of [homedir(), process.env.HOME]) {
+    if (raw === undefined || raw === "") continue;
+    try {
+      roots.push(realpathSync(raw));
+    } catch {
+      // Unresolvable HOME is ignored; a later check still refuses / and git trees.
+    }
+  }
+  return roots;
+}
+
+function tmpdirUnsafe(tmp: string): boolean {
+  let real: string;
+  try {
+    real = realpathSync(tmp);
+  } catch {
+    return true;
+  }
+  try {
+    if (!statSync(real).isDirectory()) return true;
+  } catch {
+    return true;
+  }
+  if (real === "/" || real === "") return true;
+  for (const home of homeRoots()) {
+    if (real === home || isInside(home, real)) return true;
+  }
+  const top = git(real, ["rev-parse", "--show-toplevel"]);
+  return top.status === 0;
+}
+
 function gather(
   options: CleanupOptions,
   nowMs: number,
   tmp: string,
-  cwds: readonly string[] | "unsure",
+  cwds: CwdList | "unsure",
   ghPr: (head: string) => GhPrResult,
+  unsafeTmp: boolean,
 ): CleanupListings {
   const listed = git(options.cwd, ["worktree", "list", "--porcelain"]);
   const porcelain = listed.status === 0 ? listed.stdout : "";
+  const work = listWorkDirs(options.cwd, nowMs, cwds);
   return {
     nowMs,
-    temps: listTemps(tmp, nowMs, cwds),
-    workDirs: listWorkDirs(options.cwd, nowMs, cwds),
+    temps: unsafeTmp ? [] : listTemps(tmp, nowMs, cwds),
+    workDirs: work.entries,
     porcelain,
     worktreeFacts: worktreeFacts(porcelain, nowMs, cwds, ghPr),
+    workParent: work.parent,
+    tmpdirUnsafe: unsafeTmp,
+    tmpdirPath: tmp,
   };
 }
 
@@ -425,6 +601,23 @@ function applyItem(
 ): { ok: true; command: string } | { ok: false; reason: string } {
   const parent = parentOf(item, tmp, cwd);
   if (parent === null) return { ok: false, reason: "class is not deleted in this slice" };
+  if (item.class === "ak-temp") {
+    if (!ownedDirectory(item.path)) return { ok: false, reason: "path-escape" };
+  }
+  if (item.class === "work-dir") {
+    if (workParentEscaped(cwd, parent)) return { ok: false, reason: "path-escape" };
+    try {
+      if (lstatSync(parent).isSymbolicLink()) return { ok: false, reason: "path-escape" };
+      const parentReal = realpathSync(parent);
+      const targetReal = realpathSync(item.path);
+      if (!strictlyInside(targetReal, parentReal)) return { ok: false, reason: "path-escape" };
+    } catch {
+      return { ok: false, reason: "path-escape" };
+    }
+    const gitState = ignoreState(cwd, item.path);
+    if (gitState.tracked !== false) return { ok: false, reason: "tracked" };
+    if (gitState.ignored !== true) return { ok: false, reason: "not-ignored" };
+  }
   if (item.class === "git-worktree") {
     if (!lexists(item.path)) return { ok: false, reason: "absent" };
     let resolved: string;
@@ -436,6 +629,14 @@ function applyItem(
       return { ok: false, reason: "path-escape" };
     }
     if (!strictlyInside(resolved, resolvedParent)) return { ok: false, reason: "path-escape" };
+    const marker = join(item.path, ".ak-owned");
+    if (lexists(marker)) {
+      try {
+        unlinkSync(marker);
+      } catch (cause) {
+        return { ok: false, reason: cause instanceof Error ? cause.message : "cannot unlink .ak-owned" };
+      }
+    }
     const run = git(cwd, ["worktree", "remove", "--", item.path]);
     if (run.status !== 0) return { ok: false, reason: run.stderr.trim() || "git worktree remove failed" };
     return { ok: true, command: `git worktree remove -- ${item.path}` };
@@ -486,6 +687,51 @@ function appendReceipt(path: string, item: PlanItem, command: string, nowMs: num
     dry_run: false,
   });
   appendFileSync(path, `${line}\n`);
+}
+
+function receiptLocation(path: string): string | null {
+  try {
+    return realpathSync(path);
+  } catch {
+    try {
+      return join(realpathSync(dirname(path)), basename(path));
+    } catch {
+      return null;
+    }
+  }
+}
+
+function receiptInsideTarget(itemPath: string, receiptPath: string): boolean {
+  const rec = receiptLocation(receiptPath);
+  if (rec === null) return true;
+  try {
+    const item = realpathSync(itemPath);
+    return item === rec || isInside(rec, item);
+  } catch {
+    return true;
+  }
+}
+
+function holdReceiptTargets(items: readonly PlanItem[], receiptPath: string): PlanItem[] {
+  const out: PlanItem[] = [];
+  for (const item of items) {
+    if (item.action !== "remove") {
+      out.push(item);
+      continue;
+    }
+    if (!receiptInsideTarget(item.path, receiptPath)) {
+      out.push(item);
+      continue;
+    }
+    out.push({
+      ...item,
+      action: "hold",
+      reason: "receipt path is inside this target",
+      holdReason: "receipt-inside-target",
+      command: null,
+    });
+  }
+  return out;
 }
 
 interface TtyState {
@@ -564,11 +810,21 @@ export function runCleanup(argv: readonly string[], options: CleanupOptions): nu
 
   const nowMs = options.nowMs ?? Date.now();
   const tmp = options.tmpdir ?? tmpdir();
-  const cwds = options.liveCwds === undefined ? procLiveCwds() : options.liveCwds();
+  const unsafeTmp = tmpdirUnsafe(tmp);
+  const cwds = options.liveCwds === undefined ? procLiveCwds() : cwdListOf(options.liveCwds());
   const ghPr = options.ghPr ?? defaultGhPr;
-  const items = classifyCleanup(gather(options, nowMs, tmp, cwds, ghPr));
+  let items = classifyCleanup(gather(options, nowMs, tmp, cwds, ghPr, unsafeTmp));
+  if (args.apply) {
+    const receiptArg = args.receipt ?? "";
+    const receiptPath = isAbsolute(receiptArg) ? receiptArg : resolve(options.cwd, receiptArg);
+    items = holdReceiptTargets(items, receiptPath);
+  }
   printPlan(options.io, items, args.apply);
   if (!args.apply) return 0;
+  if (unsafeTmp) {
+    options.io.err(TMPDIR_UNSAFE);
+    return 2;
+  }
 
   const receipt = args.receipt ?? "";
   const receiptPath = isAbsolute(receipt) ? receipt : resolve(options.cwd, receipt);
@@ -585,14 +841,22 @@ export function runCleanup(argv: readonly string[], options: CleanupOptions): nu
   let failed = 0;
   for (const item of items) {
     if (item.action !== "remove") continue;
-    const fresh = classifyCleanup(
-      gather(
-        options,
-        options.nowMs ?? Date.now(),
-        tmp,
-        options.liveCwds === undefined ? procLiveCwds() : options.liveCwds(),
-        ghPr,
+    if (receiptInsideTarget(item.path, receiptPath)) {
+      options.io.out(`hold  ${item.class}  ${item.path}  re-check refused delete`);
+      continue;
+    }
+    const fresh = holdReceiptTargets(
+      classifyCleanup(
+        gather(
+          options,
+          options.nowMs ?? Date.now(),
+          tmp,
+          options.liveCwds === undefined ? procLiveCwds() : cwdListOf(options.liveCwds()),
+          ghPr,
+          tmpdirUnsafe(tmp),
+        ),
       ),
+      receiptPath,
     );
     if (!removableKeys(fresh).has(`${item.class}\0${item.path}`)) {
       options.io.out(`hold  ${item.class}  ${item.path}  re-check refused delete`);
@@ -608,7 +872,12 @@ export function runCleanup(argv: readonly string[], options: CleanupOptions): nu
       failed += 1;
       continue;
     }
-    appendReceipt(receiptPath, item, result.command, options.nowMs ?? Date.now());
+    try {
+      appendReceipt(receiptPath, item, result.command, options.nowMs ?? Date.now());
+    } catch (cause) {
+      options.io.err(`${RECEIPT_WRITE_FAILED}: ${cause instanceof Error ? cause.message : String(cause)}`);
+      return 1;
+    }
     options.io.out(`deleted  ${item.class}  ${item.path}`);
   }
   return failed === 0 ? 0 : 1;
@@ -616,3 +885,4 @@ export function runCleanup(argv: readonly string[], options: CleanupOptions): nu
 
 export const CLEANUP_USAGE = USAGE;
 export const CLEANUP_APPLY_REFUSED = APPLY_REFUSED;
+export const CLEANUP_TMPDIR_UNSAFE = TMPDIR_UNSAFE;

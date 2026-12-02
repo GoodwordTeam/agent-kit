@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -16,7 +17,7 @@ import { parseJson } from "../helpers/json.ts";
 import { processScratch } from "../helpers/process-tmp.ts";
 
 const OWNED = {
-  tool: "ak-review",
+  tool: "ak",
   class: "ak-temp",
   run_id: "run-1",
   created_at: "2020-01-01T00:00:00.000Z",
@@ -478,7 +479,8 @@ describe("ak cleanup review round 1", () => {
     addWorktree(fx.repo, wt, "gh-empty", fx.sha, true);
     const bin = join(fx.root, "bin");
     mkdirSync(bin);
-    writeFileSync(join(bin, "gh"), "#!/bin/sh\necho auth >&2\nexit 0\n", { mode: 0o755 });
+    writeFileSync(join(bin, "gh"), "#!/bin/sh\necho auth >&2\nexit 0\n");
+    chmodSync(join(bin, "gh"), 0o755);
     const previous = process.env.PATH;
     process.env.PATH = `${bin}:${previous ?? ""}`;
     try {
