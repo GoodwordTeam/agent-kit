@@ -324,6 +324,12 @@ function ttyApply(fx: ReturnType<typeof fixture>, extra: Partial<CleanupOptions>
   });
 }
 
+function incompleteLiveCwds(): CleanupOptions["liveCwds"] {
+  return () => ({ paths: [], complete: false }) as unknown as readonly string[] | "unsure";
+}
+
+const runningAsRoot = process.getuid !== undefined && process.getuid() === 0;
+
 describe("ak cleanup review round 1", () => {
   test("F1 a symlinked .work does not delete the foreign tree", () => {
     const fx = fixture();
@@ -579,5 +585,121 @@ describe("ak cleanup review round 1", () => {
     expect(result.text).toContain(`hold  git-worktree  ${wt}`);
     expect(result.text).toContain("hold=open-pr");
     expect(existsSync(wt)).toBe(true);
+  });
+});
+
+describe("ak cleanup review round 2", () => {
+  test.skipIf(runningAsRoot)("N1 restores .ak-owned when git worktree remove fails (skipped as uid 0: chmod 555 does not block)", () => {
+    const fx = fixture();
+    const wt = join(fx.trees, "owned-locked");
+    addWorktree(fx.repo, wt, "owned-locked", fx.sha, true);
+    const marker = join(wt, ".ak-owned");
+    const bytes = readFileSync(marker);
+    chmodSync(fx.trees, 0o555);
+    try {
+      const result = ttyApply(fx);
+      expect(result.code).toBe(1);
+      expect(existsSync(wt)).toBe(true);
+      expect(existsSync(marker)).toBe(true);
+      expect(readFileSync(marker)).toEqual(bytes);
+      const receipt = existsSync(join(fx.root, "receipt.jsonl")) ? readFileSync(join(fx.root, "receipt.jsonl"), "utf8") : "";
+      expect(receipt).not.toContain(wt);
+      const dry = run([], { cwd: fx.repo, tmpdir: fx.tmp });
+      expect(dry.text).toContain(`remove  git-worktree  ${wt}`);
+    } finally {
+      chmodSync(fx.trees, 0o755);
+    }
+  });
+
+  test("C2-T an incomplete live-cwd list holds leftover paths unsure and deletes nothing", () => {
+    const fx = fixture();
+    const stale = join(fx.tmp, "ak-review-stale");
+    writeOwned(stale);
+    const work = join(fx.repo, ".work", "old");
+    mkdirSync(work, { recursive: true });
+    writeFileSync(join(work, "x"), "x\n");
+    const wt = join(fx.trees, "owned-unsure");
+    addWorktree(fx.repo, wt, "owned-unsure", fx.sha, true);
+    const result = ttyApply(fx, { liveCwds: incompleteLiveCwds() });
+    expect(result.code).toBe(0);
+    expect(result.text).toContain(`hold  ak-temp  ${stale}`);
+    expect(result.text).toContain(`hold  work-dir  ${work}`);
+    expect(result.text).toContain(`hold  git-worktree  ${wt}`);
+    expect(result.text).toContain("hold=unsure-liveness");
+    expect(existsSync(stale)).toBe(true);
+    expect(existsSync(work)).toBe(true);
+    expect(existsSync(wt)).toBe(true);
+    const receipt = existsSync(join(fx.root, "receipt.jsonl")) ? readFileSync(join(fx.root, "receipt.jsonl"), "utf8") : "";
+    expect(receipt.trim()).toBe("");
+  });
+
+  test("C2-T a complete live-cwd list removes the same leftover fixtures", () => {
+    const fx = fixture();
+    const stale = join(fx.tmp, "ak-review-stale");
+    writeOwned(stale);
+    const work = join(fx.repo, ".work", "old");
+    mkdirSync(work, { recursive: true });
+    writeFileSync(join(work, "x"), "x\n");
+    const wt = join(fx.trees, "owned-complete");
+    addWorktree(fx.repo, wt, "owned-complete", fx.sha, true);
+    const result = ttyApply(fx, { liveCwds: () => [] });
+    expect(result.code).toBe(0);
+    expect(existsSync(stale)).toBe(false);
+    expect(existsSync(work)).toBe(false);
+    expect(existsSync(wt)).toBe(false);
+    expect(result.text).toContain(`deleted  ak-temp  ${stale}`);
+    expect(result.text).toContain(`deleted  work-dir  ${work}`);
+    expect(result.text).toContain(`deleted  git-worktree  ${wt}`);
+  });
+
+  test("F5 created_at yesterday with tool ak and class ak-temp is unowned", () => {
+    const fx = fixture();
+    const dir = join(fx.tmp, "ak-review-yesterday");
+    writeOwned(dir, { created_at: "yesterday" });
+    const result = ttyApply(fx);
+    expect(result.text).toContain(`hold  ak-temp  ${dir}`);
+    expect(result.text).toContain("hold=unowned");
+    expect(existsSync(dir)).toBe(true);
+  });
+
+  test("F5 tool-only wrong is unowned", () => {
+    const fx = fixture();
+    const wt = join(fx.trees, "tool-wrong");
+    addWorktree(fx.repo, wt, "tool-wrong", fx.sha, false);
+    writeFileSync(
+      join(wt, ".ak-owned"),
+      JSON.stringify({ tool: "chrome", class: "git-worktree", run_id: "x", created_at: "2020-01-01T00:00:00.000Z" }),
+    );
+    const result = ttyApply(fx);
+    expect(result.text).toContain(`hold  git-worktree  ${wt}`);
+    expect(result.text).toContain("hold=unowned");
+    expect(existsSync(wt)).toBe(true);
+  });
+
+  test("F5 class-only wrong is unowned", () => {
+    const fx = fixture();
+    const wt = join(fx.trees, "class-wrong");
+    addWorktree(fx.repo, wt, "class-wrong", fx.sha, false);
+    writeFileSync(
+      join(wt, ".ak-owned"),
+      JSON.stringify({ tool: "ak", class: "orca", run_id: "x", created_at: "2020-01-01T00:00:00.000Z" }),
+    );
+    const result = ttyApply(fx);
+    expect(result.text).toContain(`hold  git-worktree  ${wt}`);
+    expect(result.text).toContain("hold=unowned");
+    expect(existsSync(wt)).toBe(true);
+  });
+
+  test("F1 a .work symlink inside the git toplevel is held", () => {
+    const fx = fixture();
+    const inner = join(fx.repo, "inside-work");
+    mkdirSync(inner);
+    writeFileSync(join(inner, "KEEP.txt"), "keep\n");
+    symlinkSync(inner, join(fx.repo, ".work"));
+    const result = ttyApply(fx);
+    expect(result.text).toContain(`hold  work-dir  ${join(fx.repo, ".work")}`);
+    expect(result.text).toContain("hold=path-escape");
+    expect(existsSync(join(inner, "KEEP.txt"))).toBe(true);
+    expect(readFileSync(join(inner, "KEEP.txt"), "utf8")).toBe("keep\n");
   });
 });
