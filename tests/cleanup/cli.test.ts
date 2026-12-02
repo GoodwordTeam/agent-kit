@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
-import { CLEANUP_APPLY_REFUSED, runCleanup, type CleanupOptions } from "../../src/cleanup/cli.ts";
+import { CLEANUP_APPLY_REFUSED, CLEANUP_USAGE, runCleanup, type CleanupOptions } from "../../src/cleanup/cli.ts";
 import { parseJson } from "../helpers/json.ts";
 import { processScratch } from "../helpers/process-tmp.ts";
 
@@ -51,7 +59,9 @@ function initRepo(dir: string): string {
   if (init.status !== 0) throw new Error(init.stderr);
   gitOk(dir, ["config", "user.name", "t"]);
   gitOk(dir, ["config", "user.email", "t@t"]);
-  gitOk(dir, ["commit", "--allow-empty", "-qm", "init"]);
+  writeFileSync(join(dir, ".gitignore"), ".work/\n");
+  gitOk(dir, ["add", ".gitignore"]);
+  gitOk(dir, ["commit", "-qm", "init"]);
   gitOk(dir, ["checkout", "-B", "main"]);
   const sha = gitOk(dir, ["rev-parse", "HEAD"]).trim();
   gitOk(dir, ["update-ref", "refs/remotes/origin/main", sha]);
@@ -300,5 +310,272 @@ describe("ak cleanup --apply", () => {
     expect(existsSync(join(outside, "keep.txt"))).toBe(true);
     expect(readFileSync(join(outside, "keep.txt"), "utf8")).toBe("keep\n");
     expect(existsSync(receipt) ? readFileSync(receipt, "utf8").trim() : "").toBe("");
+  });
+});
+
+function ttyApply(fx: ReturnType<typeof fixture>, extra: Partial<CleanupOptions> = {}): ReturnType<typeof run> {
+  return run(["--apply", "--receipt", join(fx.root, "receipt.jsonl")], {
+    cwd: fx.repo,
+    tmpdir: fx.tmp,
+    stdinTty: true,
+    stdoutTty: true,
+    ...extra,
+  });
+}
+
+describe("ak cleanup review round 1", () => {
+  test("F1 a symlinked .work does not delete the foreign tree", () => {
+    const fx = fixture();
+    const victim = join(fx.root, "victim-home", "precious");
+    mkdirSync(victim, { recursive: true });
+    writeFileSync(join(victim, "KEEP.txt"), "keep\n");
+    symlinkSync(join(fx.root, "victim-home"), join(fx.repo, ".work"));
+    const result = ttyApply(fx);
+    expect(result.text).toContain(`hold  work-dir  ${join(fx.repo, ".work")}`);
+    expect(result.text).toContain("hold=path-escape");
+    expect(existsSync(join(victim, "KEEP.txt"))).toBe(true);
+    expect(readFileSync(join(victim, "KEEP.txt"), "utf8")).toBe("keep\n");
+    expect(result.code).toBe(0);
+  });
+
+  test("F2 a live cwd under a TMPDIR symlink is held using /proc", () => {
+    const fx = fixture();
+    const realTmp = fx.tmp;
+    const linkTmp = join(fx.root, "tmp-link");
+    symlinkSync(realTmp, linkTmp);
+    const live = join(realTmp, "ak-review-liveproc");
+    writeOwned(live);
+    const child = Bun.spawn(["sleep", "30"], { cwd: live, stdout: "ignore", stderr: "ignore" });
+    liveChildren.push(child);
+    const procCwd = readlinkSync(`/proc/${child.pid}/cwd`);
+    expect(procCwd).toBe(realpathSync(live));
+    const cap = capture();
+    const code = runCleanup(["--apply", "--receipt", join(fx.root, "receipt.jsonl")], {
+      cwd: fx.repo,
+      tmpdir: linkTmp,
+      io: cap.io,
+      nowMs: FUTURE,
+      stdinTty: true,
+      stdoutTty: true,
+      ghPr: () => "none",
+    });
+    expect(code).toBe(0);
+    expect(cap.text()).toContain(`hold  ak-temp  ${join(linkTmp, "ak-review-liveproc")}`);
+    expect(cap.text()).toContain("hold=live");
+    expect(existsSync(live)).toBe(true);
+  });
+
+  test("F3 an ignored secret.env holds the worktree dirty", () => {
+    const fx = fixture();
+    writeFileSync(join(fx.repo, ".gitignore"), ".work/\nsecret.env\n");
+    gitOk(fx.repo, ["add", ".gitignore"]);
+    gitOk(fx.repo, ["commit", "-qm", "ignore secret"]);
+    const sha = gitOk(fx.repo, ["rev-parse", "HEAD"]).trim();
+    gitOk(fx.repo, ["update-ref", "refs/remotes/origin/main", sha]);
+    const wt = join(fx.trees, "ignored-secret");
+    addWorktree(fx.repo, wt, "ignored-secret", sha, true);
+    writeFileSync(join(wt, "secret.env"), "SECRET\n");
+    const result = ttyApply(fx);
+    expect(result.text).toContain(`hold  git-worktree  ${wt}`);
+    expect(result.text).toContain("hold=dirty");
+    expect(existsSync(join(wt, "secret.env"))).toBe(true);
+    expect(readFileSync(join(wt, "secret.env"), "utf8")).toBe("SECRET\n");
+    expect(existsSync(wt)).toBe(true);
+  });
+
+  test("F3 an untracked file holds the worktree dirty", () => {
+    const fx = fixture();
+    const wt = join(fx.trees, "untracked");
+    addWorktree(fx.repo, wt, "untracked", fx.sha, true);
+    writeFileSync(join(wt, "notes.txt"), "no\n");
+    const result = ttyApply(fx);
+    expect(result.text).toContain(`hold  git-worktree  ${wt}`);
+    expect(result.text).toContain("hold=dirty");
+    expect(existsSync(join(wt, "notes.txt"))).toBe(true);
+  });
+
+  test("T1 a clean merged owned worktree is removed and receipt-written", () => {
+    const fx = fixture();
+    const wt = join(fx.trees, "owned-clean");
+    addWorktree(fx.repo, wt, "owned-clean", fx.sha, true);
+    const result = ttyApply(fx);
+    expect(result.code).toBe(0);
+    expect(existsSync(wt)).toBe(false);
+    expect(result.text).toContain(`deleted  git-worktree  ${wt}`);
+    const lines = readFileSync(join(fx.root, "receipt.jsonl"), "utf8").trim().split("\n");
+    expect(parseJson(lines[0] ?? "{}")).toMatchObject({
+      class: "git-worktree",
+      path: wt,
+      dry_run: false,
+      command: `git worktree remove -- ${wt}`,
+    });
+  });
+
+  test("F4 TMPDIR inside a git work tree refuses ak-temp on apply", () => {
+    const fx = fixture();
+    const stale = join(fx.repo, "ak-review-inrepo");
+    writeOwned(stale);
+    const result = ttyApply(fx, { tmpdir: fx.repo });
+    expect(result.code).toBe(2);
+    expect(result.err.join("\n")).toContain("tmpdir is unsafe");
+    expect(existsSync(stale)).toBe(true);
+  });
+
+  test("F4 TMPDIR equal to HOME refuses ak-temp on apply", () => {
+    const fx = fixture();
+    const home = join(fx.root, "home");
+    mkdirSync(home);
+    const stale = join(home, "ak-review-home");
+    writeOwned(stale);
+    const previous = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      const result = ttyApply(fx, { tmpdir: home });
+      expect(result.code).toBe(2);
+      expect(result.err.join("\n")).toContain("tmpdir is unsafe");
+      expect(existsSync(stale)).toBe(true);
+    } finally {
+      if (previous === undefined) delete process.env.HOME;
+      else process.env.HOME = previous;
+    }
+  });
+
+  test("F5 a chrome/orca marker on a worktree is unowned and kept", () => {
+    const fx = fixture();
+    const wt = join(fx.trees, "fake-owned");
+    addWorktree(fx.repo, wt, "fake-owned", fx.sha, false);
+    writeFileSync(
+      join(wt, ".ak-owned"),
+      JSON.stringify({ tool: "chrome", class: "orca", run_id: "x", created_at: "2020-01-01T00:00:00.000Z" }),
+    );
+    const result = ttyApply(fx);
+    expect(result.text).toContain(`hold  git-worktree  ${wt}`);
+    expect(result.text).toContain("hold=unowned");
+    expect(existsSync(wt)).toBe(true);
+  });
+
+  test("F5 extra marker keys and a non-ISO created_at are unowned", () => {
+    const fx = fixture();
+    const extra = join(fx.tmp, "ak-review-extra");
+    writeOwned(extra, { extra: "1" });
+    const badDate = join(fx.tmp, "ak-review-date");
+    mkdirSync(badDate, { recursive: true });
+    writeFileSync(
+      join(badDate, ".ak-owned"),
+      JSON.stringify({ tool: "ak-review", class: "ak-temp", run_id: "x", created_at: "yesterday" }),
+    );
+    const result = ttyApply(fx);
+    expect(result.text).toContain(`hold  ak-temp  ${extra}`);
+    expect(result.text).toContain(`hold  ak-temp  ${badDate}`);
+    expect(result.text).toContain("hold=unowned");
+    expect(existsSync(extra)).toBe(true);
+    expect(existsSync(badDate)).toBe(true);
+  });
+
+  test("F6 gh exit 0 with empty stdout holds gh-failure", () => {
+    const fx = fixture();
+    const wt = join(fx.trees, "gh-empty");
+    addWorktree(fx.repo, wt, "gh-empty", fx.sha, true);
+    const bin = join(fx.root, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "gh"), "#!/bin/sh\necho auth >&2\nexit 0\n", { mode: 0o755 });
+    const previous = process.env.PATH;
+    process.env.PATH = `${bin}:${previous ?? ""}`;
+    try {
+      const cap = capture();
+      const code = runCleanup(["--apply", "--receipt", join(fx.root, "receipt.jsonl")], {
+        cwd: fx.repo,
+        tmpdir: fx.tmp,
+        io: cap.io,
+        nowMs: FUTURE,
+        stdinTty: true,
+        stdoutTty: true,
+        liveCwds: () => [],
+      });
+      expect(code).toBe(0);
+      expect(cap.text()).toContain(`hold  git-worktree  ${wt}`);
+      expect(cap.text()).toContain("hold=gh-failure");
+      expect(existsSync(wt)).toBe(true);
+    } finally {
+      process.env.PATH = previous;
+    }
+  });
+
+  test("F8 a tracked .work entry is held", () => {
+    const fx = fixture();
+    const keep = join(fx.repo, ".work", "keep-me");
+    mkdirSync(keep, { recursive: true });
+    writeFileSync(join(keep, "x"), "x\n");
+    gitOk(fx.repo, ["add", "-f", ".work/keep-me"]);
+    gitOk(fx.repo, ["commit", "-qm", "track keep-me"]);
+    const result = ttyApply(fx);
+    expect(result.text).toContain(`hold  work-dir  ${keep}`);
+    expect(result.text).toContain("hold=tracked");
+    expect(existsSync(keep)).toBe(true);
+  });
+
+  test("F8 a not-ignored .work entry is held", () => {
+    const fx = fixture();
+    writeFileSync(join(fx.repo, ".gitignore"), ".work/*.tmp\n");
+    gitOk(fx.repo, ["add", ".gitignore"]);
+    gitOk(fx.repo, ["commit", "-qm", "narrow ignore"]);
+    const keep = join(fx.repo, ".work", "keep-me");
+    mkdirSync(keep, { recursive: true });
+    writeFileSync(join(keep, "x"), "x\n");
+    const result = ttyApply(fx);
+    expect(result.text).toContain(`hold  work-dir  ${keep}`);
+    expect(result.text).toContain("hold=not-ignored");
+    expect(existsSync(keep)).toBe(true);
+  });
+
+  test("F9 a receipt inside the target is held", () => {
+    const fx = fixture();
+    const stale = join(fx.tmp, "ak-review-receipt");
+    writeOwned(stale);
+    const receipt = join(stale, "receipt.jsonl");
+    const result = run(["--apply", "--receipt", receipt], {
+      cwd: fx.repo,
+      tmpdir: fx.tmp,
+      stdinTty: true,
+      stdoutTty: true,
+    });
+    expect(result.text).toContain(`hold  ak-temp  ${stale}`);
+    expect(result.text).toContain("hold=receipt-inside-target");
+    expect(existsSync(stale)).toBe(true);
+    expect(existsSync(join(stale, ".ak-owned"))).toBe(true);
+  });
+
+  test("F10 usage names the human tty gate and not autopilot", () => {
+    const { code, text } = run(["--help"], { cwd: fixture().repo });
+    expect(code).toBe(0);
+    expect(text).toContain("human tty");
+    expect(text).not.toContain("autopilot");
+    expect(CLEANUP_USAGE.join("\n")).not.toContain("autopilot");
+  });
+
+  test("F11 .work entries named chrome and ORCA are held", () => {
+    const fx = fixture();
+    for (const name of ["chrome", "ORCA"]) {
+      const dir = join(fx.repo, ".work", name);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "x"), "x\n");
+    }
+    const result = ttyApply(fx);
+    expect(result.text).toContain(`hold  work-dir  ${join(fx.repo, ".work", "chrome")}`);
+    expect(result.text).toContain(`hold  work-dir  ${join(fx.repo, ".work", "ORCA")}`);
+    expect(result.text).toContain("hold=reserved-name");
+    expect(existsSync(join(fx.repo, ".work", "chrome"))).toBe(true);
+    expect(existsSync(join(fx.repo, ".work", "ORCA"))).toBe(true);
+  });
+
+  test("T3 a detached HEAD worktree holds because open-pr cannot be proved", () => {
+    const fx = fixture();
+    const wt = join(fx.trees, "detached");
+    gitOk(fx.repo, ["worktree", "add", "--detach", wt, fx.sha]);
+    writeOwned(wt, { class: "git-worktree" });
+    const result = ttyApply(fx);
+    expect(result.text).toContain(`hold  git-worktree  ${wt}`);
+    expect(result.text).toContain("hold=open-pr");
+    expect(existsSync(wt)).toBe(true);
   });
 });

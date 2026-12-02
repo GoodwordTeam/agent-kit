@@ -258,6 +258,14 @@ describe(".work entries", () => {
     );
     expect(row).toMatchObject({ action: "hold", holdReason: "live" });
   });
+
+  test("F11 reserved names are held", () => {
+    for (const name of ["orca", "herdr", "tmux", "chrome", "chromium", "ORCA"]) {
+      const path = `/repo/.work/${name}`;
+      const row = item(classifyCleanup(listings({ workDirs: [workDir({ name, path })] })), path);
+      expect(row).toMatchObject({ action: "hold", holdReason: "reserved-name" });
+    }
+  });
 });
 
 describe("git worktrees", () => {
@@ -304,6 +312,11 @@ describe("git worktrees", () => {
 
   test("an open pull request is held", () => {
     const plan = classifyCleanup(listings({ worktreeFacts: [facts("/repo"), facts("/wt", { openPr: true })] }));
+    expect(item(plan, "/wt")).toMatchObject({ action: "hold", holdReason: "open-pr" });
+  });
+
+  test("T3 open-pr unsure is held", () => {
+    const plan = classifyCleanup(listings({ worktreeFacts: [facts("/repo"), facts("/wt", { openPr: "unsure" })] }));
     expect(item(plan, "/wt")).toMatchObject({ action: "hold", holdReason: "open-pr" });
   });
 
