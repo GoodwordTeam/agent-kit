@@ -14,6 +14,7 @@ import {
   rmSync,
   statSync,
   unlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
@@ -49,7 +50,7 @@ export interface CleanupOptions {
   tmpdir?: string;
   stdinTty?: boolean;
   stdoutTty?: boolean;
-  liveCwds?: () => readonly string[] | "unsure";
+  liveCwds?: () => LiveCwdsResult;
   ghPr?: (head: string) => GhPrResult;
 }
 
@@ -260,13 +261,20 @@ function escapedFrom(path: string, parent: string): boolean {
   }
 }
 
-interface CwdList {
+export interface CwdList {
   paths: readonly string[];
   complete: boolean;
 }
 
-function cwdListOf(value: readonly string[] | "unsure"): CwdList | "unsure" {
+export type LiveCwdsResult = readonly string[] | "unsure" | CwdList;
+
+function isCwdList(value: LiveCwdsResult): value is CwdList {
+  return value !== "unsure" && !Array.isArray(value);
+}
+
+function cwdListOf(value: LiveCwdsResult): CwdList | "unsure" {
   if (value === "unsure") return "unsure";
+  if (isCwdList(value)) return value;
   return { paths: value, complete: true };
 }
 
@@ -594,6 +602,19 @@ function parentOf(item: PlanItem, tmp: string, cwd: string): string | null {
   return null;
 }
 
+function restoreOwnedMarker(marker: string, bytes: Buffer | null, cause: unknown): string {
+  const reason = cause instanceof Error ? cause.message : String(cause);
+  if (bytes === null) return reason;
+  try {
+    writeFileSync(marker, bytes);
+    return reason;
+  } catch (restoreCause) {
+    const extra = restoreCause instanceof Error ? restoreCause.message : String(restoreCause);
+    process.stderr.write(`ak cleanup: failed to restore .ak-owned at ${marker}: ${extra}\n`);
+    return `${reason}; also failed to restore .ak-owned: ${extra}`;
+  }
+}
+
 function applyItem(
   item: PlanItem,
   cwd: string,
@@ -630,15 +651,27 @@ function applyItem(
     }
     if (!strictlyInside(resolved, resolvedParent)) return { ok: false, reason: "path-escape" };
     const marker = join(item.path, ".ak-owned");
+    let markerBytes: Buffer | null = null;
     if (lexists(marker)) {
       try {
+        markerBytes = readFileSync(marker);
         unlinkSync(marker);
       } catch (cause) {
         return { ok: false, reason: cause instanceof Error ? cause.message : "cannot unlink .ak-owned" };
       }
     }
-    const run = git(cwd, ["worktree", "remove", "--", item.path]);
-    if (run.status !== 0) return { ok: false, reason: run.stderr.trim() || "git worktree remove failed" };
+    let run: SpawnedGit;
+    try {
+      run = git(cwd, ["worktree", "remove", "--", item.path]);
+    } catch (cause) {
+      return { ok: false, reason: restoreOwnedMarker(marker, markerBytes, cause) };
+    }
+    if (run.status !== 0) {
+      return {
+        ok: false,
+        reason: restoreOwnedMarker(marker, markerBytes, run.stderr.trim() || "git worktree remove failed"),
+      };
+    }
     return { ok: true, command: `git worktree remove -- ${item.path}` };
   }
   const result = removeUnderParent(item.path, parent);

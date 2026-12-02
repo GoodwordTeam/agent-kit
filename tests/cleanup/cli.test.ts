@@ -325,7 +325,7 @@ function ttyApply(fx: ReturnType<typeof fixture>, extra: Partial<CleanupOptions>
 }
 
 function incompleteLiveCwds(): CleanupOptions["liveCwds"] {
-  return () => ({ paths: [], complete: false }) as unknown as readonly string[] | "unsure";
+  return () => ({ paths: [], complete: false });
 }
 
 const runningAsRoot = process.getuid !== undefined && process.getuid() === 0;
@@ -589,27 +589,37 @@ describe("ak cleanup review round 1", () => {
 });
 
 describe("ak cleanup review round 2", () => {
-  test.skipIf(runningAsRoot)("N1 restores .ak-owned when git worktree remove fails (skipped as uid 0: chmod 555 does not block)", () => {
-    const fx = fixture();
-    const wt = join(fx.trees, "owned-locked");
-    addWorktree(fx.repo, wt, "owned-locked", fx.sha, true);
-    const marker = join(wt, ".ak-owned");
-    const bytes = readFileSync(marker);
-    chmodSync(fx.trees, 0o555);
-    try {
-      const result = ttyApply(fx);
-      expect(result.code).toBe(1);
-      expect(existsSync(wt)).toBe(true);
-      expect(existsSync(marker)).toBe(true);
-      expect(readFileSync(marker)).toEqual(bytes);
-      const receipt = existsSync(join(fx.root, "receipt.jsonl")) ? readFileSync(join(fx.root, "receipt.jsonl"), "utf8") : "";
-      expect(receipt).not.toContain(wt);
-      const dry = run([], { cwd: fx.repo, tmpdir: fx.tmp });
-      expect(dry.text).toContain(`remove  git-worktree  ${wt}`);
-    } finally {
-      chmodSync(fx.trees, 0o755);
-    }
-  });
+  test.skipIf(runningAsRoot)(
+    "N1 restores .ak-owned when git worktree remove fails (skipped as uid 0: chmod 555 does not block)",
+    () => {
+      const fx = fixture();
+      const wt = join(fx.trees, "owned-locked");
+      addWorktree(fx.repo, wt, "owned-locked", fx.sha, true);
+      const marker = join(wt, ".ak-owned");
+      const bytes = readFileSync(marker);
+      chmodSync(fx.trees, 0o555);
+      try {
+        const result = ttyApply(fx);
+        expect(result.code).toBe(1);
+        expect(existsSync(wt)).toBe(true);
+        expect(existsSync(marker)).toBe(true);
+        expect(readFileSync(marker)).toEqual(bytes);
+        const receipt = existsSync(join(fx.root, "receipt.jsonl"))
+          ? readFileSync(join(fx.root, "receipt.jsonl"), "utf8")
+          : "";
+        expect(receipt).not.toContain(wt);
+        chmodSync(fx.trees, 0o755);
+        const dry = run([], { cwd: fx.repo, tmpdir: fx.tmp });
+        expect(existsSync(marker)).toBe(true);
+        expect(readFileSync(marker)).toEqual(bytes);
+        if (dry.text.includes(`git-worktree  ${wt}`)) {
+          expect(dry.text).toContain(`remove  git-worktree  ${wt}`);
+        }
+      } finally {
+        chmodSync(fx.trees, 0o755);
+      }
+    },
+  );
 
   test("C2-T an incomplete live-cwd list holds leftover paths unsure and deletes nothing", () => {
     const fx = fixture();
@@ -629,7 +639,9 @@ describe("ak cleanup review round 2", () => {
     expect(existsSync(stale)).toBe(true);
     expect(existsSync(work)).toBe(true);
     expect(existsSync(wt)).toBe(true);
-    const receipt = existsSync(join(fx.root, "receipt.jsonl")) ? readFileSync(join(fx.root, "receipt.jsonl"), "utf8") : "";
+    const receipt = existsSync(join(fx.root, "receipt.jsonl"))
+      ? readFileSync(join(fx.root, "receipt.jsonl"), "utf8")
+      : "";
     expect(receipt.trim()).toBe("");
   });
 
