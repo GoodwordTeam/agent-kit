@@ -1,12 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo } from "node:net";
-
-/** `address()` is a pipe path or a TCP address. A pipe is a string; a TCP port is on the object. */
-function isTcpAddress(address: string | AddressInfo | null): address is AddressInfo {
-  return address !== null && Object(address) === address;
-}
 import { join } from "node:path";
 import Ajv from "ajv";
 
@@ -27,6 +23,11 @@ import {
   parseBinding,
 } from "../src/maintenance/cli.ts";
 import { processScratch } from "./helpers/process-tmp.ts";
+
+/** `address()` is a pipe path or a TCP address. A pipe is a string; a TCP port is on the object. */
+function isTcpAddress(address: string | AddressInfo | null): address is AddressInfo {
+  return address !== null && Object(address) === address;
+}
 
 const roots: string[] = [];
 afterEach(() => {
@@ -121,10 +122,8 @@ function runLinkedWorktreeFixture() {
 if [ "$2" = marketplace ]; then
   if [ "$AK_TEST_MARKET_SOURCE" = directory ]; then
     printf '%s\n' '[{"name":"agent-kit","source":"directory","path":"/tmp/old-clone"}]'
-  elif [ "$AK_TEST_MARKET_SOURCE" = upstream ]; then
-    printf '%s\n' '[{"name":"agent-kit","source":"github","repo":"Pibomeister/agent-kit"}]'
   else
-    printf '%s\n' '[{"name":"agent-kit","source":"github","repo":"GoodwordTeam/agent-kit"}]'
+    printf '%s\n' '[{"name":"agent-kit","source":"github","repo":"Pibomeister/agent-kit"}]'
   fi
 else
   current="$(pwd -P)"
@@ -177,7 +176,7 @@ fi
   mkdirSync(staleCodexHome);
   writeFileSync(
     join(staleCodexHome, "config.toml"),
-    '[marketplaces.agent-kit]\nsource = "GoodwordTeam/agent-kit"\nref = "published"\n',
+    '[marketplaces.agent-kit]\nsource = "Pibomeister/agent-kit"\nref = "published"\n',
   );
   const staleUpdate = spawnSync(process.execPath, [maintenanceCli, "update"], {
     cwd: linked,
@@ -192,11 +191,6 @@ fi
   const update = spawnSync(process.execPath, [maintenanceCli, "update"], {
     cwd: linked,
     env: { ...env, AK_TEST_MARKET_SOURCE: "directory" },
-    encoding: "utf8",
-  });
-  const upstreamUpdate = spawnSync(process.execPath, [maintenanceCli, "update"], {
-    cwd: linked,
-    env: { ...env, AK_TEST_MARKET_SOURCE: "upstream" },
     encoding: "utf8",
   });
   const bundle = join(root, "ak-standalone.mjs");
@@ -221,21 +215,10 @@ fi
     "backend: jira-nope\ntoken_file: .linear-token\ndefaults:\n  team: ENG\n",
   );
   const unknown = spawnSync(process.execPath, [bundle, "doctor"], { cwd: linked, env, encoding: "utf8" });
-  return {
-    added,
-    projectRuns,
-    staleUpdate,
-    oldSource,
-    update,
-    upstreamUpdate,
-    built,
-    standalone,
-    blank,
-    missingTeam,
-    unknown,
-  };
+  return { added, projectRuns, staleUpdate, oldSource, update, built, standalone, blank, missingTeam, unknown };
 }
 
+// Nine nested Bun invocations took 17s normally and 25s beside another full suite on this host.
 // Running the fixture here keeps scheduler delay outside the timed assertion body.
 const linkedWorktreeFixture = runLinkedWorktreeFixture();
 
@@ -291,21 +274,18 @@ describe("ak doctor checks", () => {
     expect(checkSource("Claude Code", { name: "ak", version: "1.2.0" }).level).toBe("PASS");
     expect(checkSource("Claude Code", { name: "ak", version: "1.2.0" }, false).level).toBe("FAIL");
     expect(isClaudeSource({ name: "agent-kit", source: "directory" })).toBe(false);
-    expect(isClaudeSource({ name: "agent-kit", source: "github", repo: "GoodwordTeam/agent-kit" })).toBe(true);
-    expect(isClaudeSource({ name: "agent-kit", source: "github", repo: "goodwordteam/AGENT-KIT" })).toBe(true);
-    expect(isClaudeSource({ name: "agent-kit", source: "github", repo: "Pibomeister/agent-kit" })).toBe(false);
+    expect(isClaudeSource({ name: "agent-kit", source: "github", repo: "Pibomeister/agent-kit" })).toBe(true);
+    expect(isClaudeSource({ name: "agent-kit", source: "github", repo: "pibomeister/AGENT-KIT" })).toBe(true);
     for (const url of [
-      "git@github.com:GoodwordTeam/agent-kit.git",
-      "ssh://git@github.com/GOODWORDTEAM/AGENT-KIT",
-      "https://github.com/goodwordteam/agent-kit.git",
+      "git@github.com:Pibomeister/agent-kit.git",
+      "ssh://git@github.com/PIBOMEISTER/AGENT-KIT",
+      "https://github.com/pibomeister/agent-kit.git",
     ])
       expect(isClaudeSource({ name: "agent-kit", source: "git", url })).toBe(true);
-    expect(isClaudeSource({ name: "agent-kit", source: "git", url: "GoodwordTeam/agent-kit" })).toBe(false);
     expect(isClaudeSource({ name: "agent-kit", source: "git", url: "git@github.com:other/agent-kit.git" })).toBe(false);
     expect(isCodexSource("/tmp/agent-kit", "published")).toBe(false);
-    expect(isCodexSource("GoodwordTeam/agent-kit", "main")).toBe(false);
-    expect(isCodexSource("GoodwordTeam/agent-kit", "published")).toBe(true);
-    expect(isCodexSource("Pibomeister/agent-kit", "published")).toBe(false);
+    expect(isCodexSource("Pibomeister/agent-kit", "main")).toBe(false);
+    expect(isCodexSource("Pibomeister/agent-kit", "published")).toBe(true);
   });
 
   test("explains published network failures separately from 404", () => {
@@ -316,12 +296,21 @@ describe("ak doctor checks", () => {
   });
 
   test("published manifest fetch distinguishes 404 and times out", async () => {
-    const missing = Bun.serve({ port: 0, fetch: () => new Response("missing", { status: 404 }) });
+    const missing = createHttpServer((_req, res) => {
+      res.writeHead(404, { "Content-Type": "text/plain" });
+      res.end("missing");
+    });
     try {
-      const result = await fetchManifest("claude-code", `http://127.0.0.1:${missing.port}`, 500);
+      await new Promise<void>((resolve, reject) => {
+        missing.once("error", reject);
+        missing.listen(0, "127.0.0.1", () => resolve());
+      });
+      const address = missing.address();
+      if (!isTcpAddress(address)) throw new Error("404 server has no port");
+      const result = await fetchManifest("claude-code", `http://127.0.0.1:${address.port}`, 500);
       expect(result.failure).toEqual({ reason: "missing", status: 404 });
     } finally {
-      await missing.stop(true);
+      await new Promise<void>((resolve) => missing.close(() => resolve()));
     }
     // A handler that never resolves can still be answered by the server under load. A peer that
     // accepts and writes nothing cannot produce an HTTP status, so only the fetch timeout finishes it.
@@ -357,9 +346,6 @@ describe("ak doctor checks", () => {
 
   test("warns when the curl-installed maintenance command is stale", () => {
     expect(checkMaintenanceCommand("old", "new").level).toBe("WARN");
-    expect(checkMaintenanceCommand("old", "new").remedy).toContain(
-      "https://raw.githubusercontent.com/GoodwordTeam/agent-kit/published/",
-    );
     expect(checkMaintenanceCommand("current", "current").level).toBe("PASS");
   });
 
@@ -406,6 +392,7 @@ describe("ak doctor checks", () => {
   test("the packaged CLI dispatches ak review instead of the generic usage", () => {
     expect(reviewAlone.status).toBe(2);
     expect(reviewAlone.stderr).toContain("usage: ak review ledger add --ledger <ledger.jsonl> --event <file|->");
+    expect(reviewAlone.stderr).toContain("ak review scope --ledger <ledger.jsonl> --base <rev> --head <rev>");
     expect(reviewShow.status).toBe(0);
     expect(reviewShow.stdout).toContain('"schema": "review-ledger-state"');
   });
@@ -452,8 +439,6 @@ describe("ak doctor checks", () => {
     );
     expect(linkedWorktreeFixture.update.status).toBe(1);
     expect(linkedWorktreeFixture.update.stderr).toContain("FAIL Claude Code update: configured marketplace is local");
-    expect(linkedWorktreeFixture.upstreamUpdate.status).toBe(1);
-    expect(linkedWorktreeFixture.upstreamUpdate.stderr).toContain("Re-add agent-kit from GoodwordTeam/agent-kit");
     expect(linkedWorktreeFixture.built.status).toBe(0);
     expect(linkedWorktreeFixture.standalone.status).toBe(0);
     expect(linkedWorktreeFixture.standalone.stdout).toContain("PASS Claude Code plugin: enabled; installed 0.1.0");
