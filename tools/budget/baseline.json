@@ -3,12 +3,12 @@
   "surfaces": {
     "bundle/claude-code:references/shared/adapters/claude-code/CONTRACT.md": {
       "file": "adapters/claude-code/CONTRACT.md",
-      "bytes": 21575,
-      "tokens": 5365
+      "bytes": 21576,
+      "tokens": 5366
     },
     "bundle/claude-code:references/shared/adapters/codex/CONTRACT.md": {
       "file": "adapters/codex/CONTRACT.md",
-      "bytes": 22568,
+      "bytes": 22570,
       "tokens": 5618
     },
     "bundle/claude-code:references/shared/adapters/firstmate/CONTRACT.md": {
@@ -908,12 +908,12 @@
     },
     "bundle/codex:references/shared/adapters/claude-code/CONTRACT.md": {
       "file": "adapters/claude-code/CONTRACT.md",
-      "bytes": 21575,
-      "tokens": 5365
+      "bytes": 21576,
+      "tokens": 5366
     },
     "bundle/codex:references/shared/adapters/codex/CONTRACT.md": {
       "file": "adapters/codex/CONTRACT.md",
-      "bytes": 22568,
+      "bytes": 22570,
       "tokens": 5618
     },
     "bundle/codex:references/shared/adapters/firstmate/CONTRACT.md": {
@@ -1813,12 +1813,12 @@
     },
     "bundle/cursor:.cursor/references/shared/adapters/claude-code/CONTRACT.md": {
       "file": "adapters/claude-code/CONTRACT.md",
-      "bytes": 21575,
-      "tokens": 5365
+      "bytes": 21576,
+      "tokens": 5366
     },
     "bundle/cursor:.cursor/references/shared/adapters/codex/CONTRACT.md": {
       "file": "adapters/codex/CONTRACT.md",
-      "bytes": 22568,
+      "bytes": 22570,
       "tokens": 5618
     },
     "bundle/cursor:.cursor/references/shared/adapters/firstmate/CONTRACT.md": {
@@ -2718,12 +2718,12 @@
     },
     "bundle/droid:references/shared/adapters/claude-code/CONTRACT.md": {
       "file": "adapters/claude-code/CONTRACT.md",
-      "bytes": 21575,
-      "tokens": 5365
+      "bytes": 21576,
+      "tokens": 5366
     },
     "bundle/droid:references/shared/adapters/codex/CONTRACT.md": {
       "file": "adapters/codex/CONTRACT.md",
-      "bytes": 22568,
+      "bytes": 22570,
       "tokens": 5618
     },
     "bundle/droid:references/shared/adapters/firstmate/CONTRACT.md": {
@@ -3623,12 +3623,12 @@
     },
     "bundle/grok:references/shared/adapters/claude-code/CONTRACT.md": {
       "file": "adapters/claude-code/CONTRACT.md",
-      "bytes": 21575,
-      "tokens": 5365
+      "bytes": 21576,
+      "tokens": 5366
     },
     "bundle/grok:references/shared/adapters/codex/CONTRACT.md": {
       "file": "adapters/codex/CONTRACT.md",
-      "bytes": 22568,
+      "bytes": 22570,
       "tokens": 5618
     },
     "bundle/grok:references/shared/adapters/firstmate/CONTRACT.md": {
@@ -4528,12 +4528,12 @@
     },
     "bundle/kimi:references/shared/adapters/claude-code/CONTRACT.md": {
       "file": "adapters/claude-code/CONTRACT.md",
-      "bytes": 21575,
-      "tokens": 5365
+      "bytes": 21576,
+      "tokens": 5366
     },
     "bundle/kimi:references/shared/adapters/codex/CONTRACT.md": {
       "file": "adapters/codex/CONTRACT.md",
-      "bytes": 22568,
+      "bytes": 22570,
       "tokens": 5618
     },
     "bundle/kimi:references/shared/adapters/firstmate/CONTRACT.md": {

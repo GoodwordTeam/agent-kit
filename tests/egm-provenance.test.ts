@@ -140,6 +140,10 @@ const IDENTITY_ALLOWLIST: Array<{ file: string; reason: string }> = [
   },
   { file: ".cursor/bin/ak-gate.mjs", reason: "generated; packaging inlines NOTICE" },
   {
+    file: "docs/goodword-fork-sync-prs.json",
+    reason: "Goodword fork: the November sync ledger quotes upstream PR titles verbatim",
+  },
+  {
     file: "provenance/adaptations.yaml",
     reason: "generated from fragments; checkAdaptationsSync is the pin",
   },
