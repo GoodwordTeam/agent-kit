@@ -38981,7 +38981,8 @@ var marketplace_default = {
         source: "git-subdir",
         url: "https://github.com/GoodwordTeam/agent-kit.git",
         path: "dist/claude-code",
-        ref: "published"
+        ref: "54a0dbb35b197b5816784cefe906fdc59c55d69b",
+        sha: "54a0dbb35b197b5816784cefe906fdc59c55d69b"
       },
       license: "MIT",
       author: {

@@ -1,9 +1,45 @@
 # Goodword fork sync
 
-Status: fork source of truth. Source-ownership and immutable marketplace changes
-remain a draft PR pending independent review and Chris's merge approval.
+Status: fork source of truth. The December 2026 full sync (ENG-4643) is a draft PR
+pending independent review and the fork owner's merge decision.
 
-## Current decision
+## December 2026 full sync (ENG-4643)
+
+Requested by the agent-kit upstream maintainer for ENG-4643: bring the fork up to
+upstream `Pibomeister/agent-kit` main and repin the platform. This replaces the
+curated procedure below for this one sync. It is a merge commit whose tree is
+upstream main `29bf04f6` (0.1.152) exactly, followed by one commit per Goodword
+patch, re-applied in this order:
+
+1. `f1c18e48` Goodword install source: marketplace, adapter contracts, maintenance
+   defaults and catalog-history fetch point at `GoodwordTeam/agent-kit`.
+2. `72d3f145` and `69a76268` release announcements and their isolation.
+3. From `7bed9b81`: no repository `ak.lifecycle.json` opt-in (upstream #244's file
+   stays out; `tests/goodword-sync.test.ts` guards it; the one upstream test that read
+   the root file now writes the same config inline).
+4. `7bed9b81` and `26dcb2d1` this sync guide and its PR ledger, restored unchanged
+   below as the record of the November curated sync.
+5. `2a7cca20` immutable marketplace pin: the nested core plugin source pins a reviewed
+   bundle commit with both `ref` and `sha`, never the moving `published` branch.
+
+Earlier exclusions after this sync: #244's opt-in file stays excluded. #180's Firstmate
+preflight wording is now included, because later upstream work builds on it; Goodword
+workers do run under Firstmate. Every other upstream PR through `29bf04f6` is included.
+
+Versions: the core bundle is `0.1.152-goodword.1`, built from source commit
+`6ce7ea4d7c16fa8798870efcc4c928da3d234094` and committed, unmerged, as candidate bundle
+`54a0dbb35b197b5816784cefe906fdc59c55d69b` on branch
+`goodword/published-candidate-ENG-4643` (parent: the current `published` tip), using the
+publish workflow's own layout. The source then advances to `0.1.152-goodword.2`
+because the marketplace pin is embedded in the generated CLI. Tag
+`v0.1.152-goodword.2` marks the source commit that the platform's settings use.
+The publish workflow refuses that tag until the commit is on main, and nothing is published.
+After merge, the workflow-published bundle replaces the candidate pin in one reviewed change.
+
+The curated sync record below is history. Its "do not merge wholesale" rule was
+set aside for this sync on request; the next sync should choose again explicitly.
+
+## November 2026 curated sync (superseded by ENG-4643)
 
 Chris replaced the full-merge proposal with an explicit selection: take the audit's
 56 Relevant and 35 Neutral PRs, exclude #180 and #244, and bring over only necessary
@@ -106,7 +142,7 @@ Local installation is a convenience, not proof of review or CI verification.
    draft against Goodword's main with the decision table and dependency exceptions.
    Request independent re-review and Chris's merge decision; release separately.
 
-Do not merge upstream wholesale on a future sync: that would restore excluded PRs.
+A wholesale merge restores excluded PRs; ENG-4643 did so deliberately and re-applied #244's exclusion by hand.
 
 ## Technical appendix: evidence and decisions
 
