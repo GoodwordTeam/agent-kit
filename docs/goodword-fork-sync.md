@@ -31,10 +31,17 @@ Versions: the core bundle is `0.1.152-goodword.1`, built from source commit
 `54a0dbb35b197b5816784cefe906fdc59c55d69b` on branch
 `goodword/published-candidate-ENG-4643` (parent: the current `published` tip), using the
 publish workflow's own layout. The source then advances to `0.1.152-goodword.2`
-because the marketplace pin is embedded in the generated CLI. Tag
-`v0.1.152-goodword.2` marks the source commit that the platform's settings use.
-The publish workflow refuses that tag until the commit is on main, and nothing is published.
-After merge, the workflow-published bundle replaces the candidate pin in one reviewed change.
+because the marketplace pin is embedded in the generated CLI.
+
+Release since upstream #292: a merge to main publishes by itself. After the push-to-main
+`ci.yml` run passes, `publish-bundle` creates the missing release tag
+`v0.1.152-goodword.2` at the merged commit and publishes the bundle; release-post then
+announces it. Do not push that tag by hand before the merge: a tag at a branch commit
+makes publishing refuse once the merge produces a new commit. The platform repin pins
+this branch's tip as the tag's commit, so a fast-forward of main to that tip keeps the
+pin. Any other merge method gives a new commit, and the platform repin must follow it
+before it merges. After publication, the workflow-published bundle replaces the
+candidate pin in one reviewed change.
 
 The curated sync record below is history. Its "do not merge wholesale" rule was
 set aside for this sync on request; the next sync should choose again explicitly.
@@ -53,6 +60,9 @@ Version `0.1.131-goodword.2` identifies this curated bundle. The earlier full-me
 draft is superseded; its results do not establish that this branch passes.
 
 ## Exclusions and dependencies
+
+November 2026 record. The December sync above includes #180 and every later PR;
+only #244's opt-in file stays excluded.
 
 #180's Firstmate preflight wording and its tests remain excluded. #182 needed only
 a version-number conflict resolution after that exclusion. #263 needed its guide's
@@ -78,6 +88,9 @@ Their source fixes remain selected. Text-size pins are also measured from the
 curated files. The ledger records each adjustment and maps all 93 audited PRs.
 
 ## Goodword compatibility and canonical home
+
+The pins, versions and release steps in this section are the November 2026 release.
+The December section above records the current pins and the automatic release on merge.
 
 Chris reversed the subtree decision on 22 November 2026. `GoodwordTeam/agent-kit`
 is the source of truth again; `Pibomeister/agent-kit` is Eddie's upstream.

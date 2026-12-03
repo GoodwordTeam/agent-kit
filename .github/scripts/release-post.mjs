@@ -95,10 +95,9 @@ async function github(path, token, repository) {
   return response.json();
 }
 
-async function releaseData({ event, repository, token }) {
+export async function releaseData({ event, repository, token }) {
   const source = event.workflow_run;
   if (!source || source.conclusion !== "success") return null;
-  if (source.head_branch === "main") return null;
   const tags = await github("/tags?per_page=100", token, repository);
   const version = publishedVersion(tags, String(source.head_branch || ""), source.head_sha);
   if (!version) return null;
