@@ -17181,6 +17181,17 @@ var init_ticket_schema = __esm(() => {
                   required: ["argv", "required_results"],
                   properties: {
                     argv: { type: "array", minItems: 1, items: { type: "string", minLength: 1 } },
+                    regression: {
+                      type: "object",
+                      additionalProperties: false,
+                      required: ["baseline", "reproduction", "setup", "neighbor"],
+                      properties: {
+                        baseline: { type: "string", pattern: "^[a-f0-9]{40}([a-f0-9]{24})?$" },
+                        reproduction: { type: "string", minLength: 1 },
+                        setup: { type: "string", minLength: 1 },
+                        neighbor: { type: "string", minLength: 1 }
+                      }
+                    },
                     required_results: {
                       type: "array",
                       minItems: 1,
@@ -17691,6 +17702,7 @@ function artifactHash(artifact) {
 var init_hash = () => {};
 
 // src/lifecycle/behavior-policy.ts
+import { isAbsolute as isAbsolute6 } from "path";
 function asJson(value) {
   return JSON_KINDS.has(Object.prototype.toString.call(value));
 }
@@ -17756,7 +17768,25 @@ function structuredCommand(value) {
     return;
   if (new Set(required).size !== required.length)
     return;
-  return { argv, required_results: required };
+  const definition = { argv, required_results: required };
+  if (value.regression !== undefined) {
+    if (argv.length !== 3 || argv[1] !== "-e" || !isAbsolute6(argv[0] ?? ""))
+      return;
+    const pair = value.regression;
+    if (!isObject(pair))
+      return;
+    const { baseline, reproduction, setup, neighbor } = pair;
+    if (!nonempty(baseline) || !/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(baseline))
+      return;
+    if (!nonempty(reproduction) || !nonempty(setup) || !nonempty(neighbor))
+      return;
+    if (new Set([reproduction, setup, neighbor]).size !== 3)
+      return;
+    if (![reproduction, setup, neighbor].every((id) => required.includes(id)))
+      return;
+    definition.regression = { baseline, reproduction, setup, neighbor };
+  }
+  return definition;
 }
 function freezeCheck(check, surfaces) {
   if (!nonempty(check.id) || !KEBAB.test(check.id))
@@ -24215,7 +24245,7 @@ var init_in_repo = __esm(() => {
 // src/kb/binding.ts
 import { existsSync as existsSync7, mkdirSync as mkdirSync3, realpathSync as realpathSync7, writeFileSync as writeFileSync4 } from "fs";
 import { userInfo } from "os";
-import { dirname as dirname5, isAbsolute as isAbsolute6, join as join10, relative as relative6, sep as sep4 } from "path";
+import { dirname as dirname5, isAbsolute as isAbsolute7, join as join10, relative as relative6, sep as sep4 } from "path";
 function describe2(validate) {
   return (validate.errors ?? []).slice(0, 6).map((e) => `${e.instancePath === "" ? "(root)" : e.instancePath} ${e.message ?? "is invalid"}`).join("; ");
 }
@@ -24382,7 +24412,7 @@ function registerKnowledgebase(file, id, path, cwd) {
       error("kb.register-id", "-", `'${id}' is not a knowledgebase id: lowercase words joined by single hyphens.`)
     ];
   }
-  const target = isAbsolute6(path) ? path : join10(cwd, path);
+  const target = isAbsolute7(path) ? path : join10(cwd, path);
   const projectRoot = findKbProjectRoot(cwd);
   const rootIssues = checkRoot(target, existsSync7(join10(projectRoot, BINDING_FILE2)) ? projectRoot : null);
   if (rootIssues.length > 0)
@@ -24491,7 +24521,7 @@ var init_binding = __esm(() => {
 // src/learn/core/config.ts
 import { lstatSync as lstatSync5, readFileSync as readFileSync7, statSync as statSync5 } from "fs";
 import { homedir } from "os";
-import { isAbsolute as isAbsolute8, join as join12, resolve as resolve5 } from "path";
+import { isAbsolute as isAbsolute9, join as join12, resolve as resolve5 } from "path";
 function int(env, name, fallback) {
   const raw = env[name];
   if (raw === undefined || raw.trim() === "")
@@ -24585,7 +24615,7 @@ function identity2(path) {
   }
 }
 function parseRepos(text) {
-  return text.split(":").map((entry) => entry.trim()).filter((entry) => isAbsolute8(entry) && identity2(entry) !== null).map((entry) => resolve5(entry));
+  return text.split(":").map((entry) => entry.trim()).filter((entry) => isAbsolute9(entry) && identity2(entry) !== null).map((entry) => resolve5(entry));
 }
 function repoAllowed(config, root) {
   if (config.repos === null)
@@ -30192,7 +30222,7 @@ var init_redact = __esm(() => {
 import { createHash as createHash7 } from "crypto";
 import { closeSync as closeSync2, existsSync as existsSync22, openSync as openSync2, readdirSync as readdirSync6, readFileSync as readFileSync18, readSync, statSync as statSync12 } from "fs";
 import { homedir as homedir3 } from "os";
-import { basename as basename13, delimiter as delimiter4, dirname as dirname14, isAbsolute as isAbsolute9, join as join27, relative as relative9, resolve as resolve10, sep as sep7 } from "path";
+import { basename as basename13, delimiter as delimiter4, dirname as dirname14, isAbsolute as isAbsolute10, join as join27, relative as relative9, resolve as resolve10, sep as sep7 } from "path";
 function object(value) {
   return value !== undefined && validateObject(value) ? value : null;
 }
@@ -30410,10 +30440,10 @@ function normalizedFile(path, cwd) {
   if (clean2 === "" || clean2.includes(`
 `))
     return null;
-  if (!isAbsolute9(clean2))
+  if (!isAbsolute10(clean2))
     return clean2.replace(/^\.\//, "");
   const rel = relative9(cwd, clean2);
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute9(rel) ? rel : scrubCaptured(clean2);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute10(rel) ? rel : scrubCaptured(clean2);
 }
 function filesFromValue(value, cwd) {
   const found = new Set;
@@ -35442,12 +35472,12 @@ var init_stats = __esm(() => {
 
 // src/learn/setup/doctor.ts
 import { existsSync as existsSync31 } from "fs";
-import { isAbsolute as isAbsolute10, join as join35 } from "path";
+import { isAbsolute as isAbsolute11, join as join35 } from "path";
 function judgeBinary(ctx, deps) {
   const bin = ctx.config.judgeCommand[0];
   if (bin === undefined)
     return null;
-  if (isAbsolute10(bin) || bin.includes("/"))
+  if (isAbsolute11(bin) || bin.includes("/"))
     return existsSync31(bin) ? bin : null;
   return deps.which(bin);
 }
@@ -35768,11 +35798,11 @@ var init_uninstall = __esm(() => {
 
 // src/learn/setup/verify.ts
 import { existsSync as existsSync33, readFileSync as readFileSync25 } from "fs";
-import { isAbsolute as isAbsolute11, join as join37, resolve as resolve13 } from "path";
+import { isAbsolute as isAbsolute12, join as join37, resolve as resolve13 } from "path";
 function wiredAkPath(argv) {
   const at = argv.indexOf("learn");
   const path = at > 0 ? argv[at - 1] ?? "" : "";
-  return isAbsolute11(path) ? [path] : [];
+  return isAbsolute12(path) ? [path] : [];
 }
 function wiredAkPaths(hookLines, unit) {
   const commands = hookLines.map((command) => splitCommand(command));
@@ -38185,7 +38215,7 @@ var init_rewrite = __esm(() => {
 // src/learn/doctor/loop.ts
 import { createHash as createHash11 } from "crypto";
 import { chmodSync as chmodSync2, existsSync as existsSync38, mkdirSync as mkdirSync21, readFileSync as readFileSync29, realpathSync as realpathSync10 } from "fs";
-import { dirname as dirname19, isAbsolute as isAbsolute12, join as join43, relative as relative10, resolve as resolve15 } from "path";
+import { dirname as dirname19, isAbsolute as isAbsolute13, join as join43, relative as relative10, resolve as resolve15 } from "path";
 function loadRewrites(ledger) {
   return readJson(ledger.path(REWRITES_FILE), []);
 }
@@ -38242,7 +38272,7 @@ function doctorArgs(args) {
 function repoPath(repo, path) {
   try {
     const inside = relative10(realpathSync10(repo), realpathSync10(path));
-    return inside === "" || inside.startsWith("..") || isAbsolute12(inside) ? null : inside;
+    return inside === "" || inside.startsWith("..") || isAbsolute13(inside) ? null : inside;
   } catch {
     return null;
   }
@@ -38946,7 +38976,7 @@ var import__202019 = __toESM(require_2020(), 1);
 import { spawnSync as spawnSync13 } from "child_process";
 import { existsSync as existsSync57, readFileSync as readFileSync57, realpathSync as realpathSync26 } from "fs";
 import { homedir as homedir7 } from "os";
-import { basename as basename30, isAbsolute as isAbsolute21, join as join75, relative as relative19 } from "path";
+import { basename as basename30, isAbsolute as isAbsolute22, join as join75, relative as relative19 } from "path";
 // schemas/tracker-binding.schema.json
 var tracker_binding_schema_default = {
   $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -40614,7 +40644,7 @@ init_binding();
 init_in_repo();
 init_local_git();
 import { existsSync as existsSync8, readFileSync as readFileSync6, statSync as statSync4 } from "fs";
-import { isAbsolute as isAbsolute7, join as join11 } from "path";
+import { isAbsolute as isAbsolute8, join as join11 } from "path";
 var EXIT_UNAVAILABLE = 3;
 var USAGE = [
   "ak kb \u2014 reach the project's central knowledgebase (ak.kb.yaml)",
@@ -40676,7 +40706,7 @@ function printResult(io, result) {
   io.out(JSON.stringify(result, null, 2));
 }
 function projectDir(options, dir) {
-  const start = dir === undefined ? options.cwd : isAbsolute7(dir) ? dir : join11(options.cwd, dir);
+  const start = dir === undefined ? options.cwd : isAbsolute8(dir) ? dir : join11(options.cwd, dir);
   return existsSync8(start) && statSync4(start).isDirectory() ? findKbProjectRoot(start) : null;
 }
 function reportUnresolved(io, capability, resolution) {
@@ -40747,7 +40777,7 @@ function read(options, args) {
   return finish(options.io, outcome);
 }
 function readFile(options, path) {
-  const file = isAbsolute7(path) ? path : join11(options.cwd, path);
+  const file = isAbsolute8(path) ? path : join11(options.cwd, path);
   try {
     return readFileSync6(file, "utf8");
   } catch {
@@ -40760,7 +40790,7 @@ function publishOne(options, args, kb, text) {
     if (run === undefined)
       return usage(options.io, "publish artifact needs --run");
     const attempts = args.values.get("trail-attempts");
-    const directory = attempts === undefined || isAbsolute7(attempts) ? attempts : join11(options.cwd, attempts);
+    const directory = attempts === undefined || isAbsolute8(attempts) ? attempts : join11(options.cwd, attempts);
     return finish(options.io, publishRunArtifact(kb, text, run, args.links, directory));
   }
   if (args.values.has("trail-attempts"))
@@ -40944,7 +40974,7 @@ async function dispatch(argv, options) {
 
 // src/guard/cli.ts
 import { lstatSync as lstatSync6, readFileSync as readFileSync31, readlinkSync as readlinkSync4, statSync as statSync17 } from "fs";
-import { dirname as dirname21, isAbsolute as isAbsolute13, join as join45, resolve as resolvePath } from "path";
+import { dirname as dirname21, isAbsolute as isAbsolute14, join as join45, resolve as resolvePath } from "path";
 
 // src/guard/glob.ts
 var SPECIAL = new Set(".+^$()|[]\\");
@@ -42899,7 +42929,7 @@ function cannotJudge(why) {
 function judge(args, options) {
   if (args.bad.length > 0)
     return cannotJudge(`the hook is wired with bad arguments (${args.bad.join("; ")})`);
-  if (args.root !== undefined && !isAbsolute13(args.root))
+  if (args.root !== undefined && !isAbsolute14(args.root))
     return cannotJudge("--root must be an absolute path");
   if (args.policy === undefined)
     return cannotJudge("the hook is wired without --policy");
@@ -42921,7 +42951,7 @@ function judge(args, options) {
   const env = options.env ?? process.env;
   const context = { root: rootOf2(args, env, decoded.cwd), cwd: decoded.cwd };
   const home = env.HOME;
-  if (home !== undefined && isAbsolute13(home))
+  if (home !== undefined && isAbsolute14(home))
     context.home = home;
   const reported2 = evaluate(loaded.policy, decoded.action, context);
   if (reported2.decision === "deny")
@@ -42941,7 +42971,7 @@ function rootOf2(args, env, cwd) {
   if (args.root !== undefined)
     return args.root;
   const project = env.CLAUDE_PROJECT_DIR;
-  return project !== undefined && isAbsolute13(project) ? project : cwd;
+  return project !== undefined && isAbsolute14(project) ? project : cwd;
 }
 function resolveLink(absolute) {
   const pending = absolute.split("/");
@@ -42961,7 +42991,7 @@ function resolveLink(absolute) {
       if (hops > 40)
         throw new Error("too many symlink hops");
       const link = readlinkSync4(next);
-      if (isAbsolute13(link))
+      if (isAbsolute14(link))
         target = "/";
       pending.unshift(...link.split("/"));
     } else
@@ -42973,16 +43003,16 @@ function resolveLink(absolute) {
 // src/runner/cli.ts
 init_hash();
 import { timingSafeEqual } from "crypto";
-import { chmodSync as chmodSync5, existsSync as existsSync44, readFileSync as readFileSync41, realpathSync as realpathSync19, unlinkSync as unlinkSync2 } from "fs";
+import { chmodSync as chmodSync5, existsSync as existsSync45, readFileSync as readFileSync42, realpathSync as realpathSync20, unlinkSync as unlinkSync2 } from "fs";
 import { createConnection, createServer } from "net";
-import { dirname as dirname27, isAbsolute as isAbsolute18, relative as relative15, resolve as resolve20 } from "path";
+import { dirname as dirname27, isAbsolute as isAbsolute19, relative as relative15, resolve as resolve20 } from "path";
 
 // src/runner/core.ts
 init_dist();
 init_hash();
 import { createHash as createHash13 } from "crypto";
 import { existsSync as existsSync40, mkdirSync as mkdirSync25, readFileSync as readFileSync34, realpathSync as realpathSync14, renameSync as renameSync6, writeFileSync as writeFileSync16 } from "fs";
-import { basename as basename21, dirname as dirname23, isAbsolute as isAbsolute15, join as join48, relative as relative12, resolve as resolve17 } from "path";
+import { basename as basename21, dirname as dirname23, isAbsolute as isAbsolute16, join as join48, relative as relative12, resolve as resolve17 } from "path";
 
 // src/lifecycle/design-report.ts
 function isNonArrayObject(value) {
@@ -43160,7 +43190,7 @@ function charterAllowsProtectedStart(charter, hash, extras = {}) {
 
 // src/runner/evidence.ts
 import { mkdirSync as mkdirSync24, readFileSync as readFileSync33, realpathSync as realpathSync13, writeFileSync as writeFileSync15 } from "fs";
-import { isAbsolute as isAbsolute14, join as join47, relative as relative11 } from "path";
+import { isAbsolute as isAbsolute15, join as join47, relative as relative11 } from "path";
 
 class PrivateFileEvidenceStore {
   root;
@@ -43169,7 +43199,7 @@ class PrivateFileEvidenceStore {
     mkdirSync24(this.root, { recursive: true, mode: 448 });
     const resolved = realpathSync13(this.root);
     const rel = relative11(stateDir, resolved);
-    if (rel === "" || rel.startsWith("..") || isAbsolute14(rel))
+    if (rel === "" || rel.startsWith("..") || isAbsolute15(rel))
       throw new Error("evidence store escapes runner state directory");
   }
   put(runId, evidenceId, bytes) {
@@ -43180,7 +43210,7 @@ class PrivateFileEvidenceStore {
   read(ref) {
     const resolved = realpathSync13(ref);
     const rel = relative11(this.root, resolved);
-    if (rel === "" || rel.startsWith("..") || isAbsolute14(rel))
+    if (rel === "" || rel.startsWith("..") || isAbsolute15(rel))
       throw new Error("evidence ref escapes runner store");
     return readFileSync33(resolved);
   }
@@ -43617,7 +43647,7 @@ class Runner {
       throw new Error("runner state is worker-writable");
     const gitContext = resolveRunnerGit(this.workerRoot);
     const commonDir2 = runnerGit(gitContext, this.workerRoot, ["rev-parse", "--git-common-dir"]);
-    this.sharedGitDir = commonDir2.code === 0 ? realpathSync14(isAbsolute15(commonDir2.text) ? commonDir2.text : join48(this.workerRoot, commonDir2.text)) : null;
+    this.sharedGitDir = commonDir2.code === 0 ? realpathSync14(isAbsolute16(commonDir2.text) ? commonDir2.text : join48(this.workerRoot, commonDir2.text)) : null;
     if (this.sharedGitDir !== null && inside(this.kitRoot, this.sharedGitDir))
       throw new Error("runner bundle cannot use the shared git common directory");
     if (this.sharedGitDir !== null && inside(requestedStateDir, this.sharedGitDir))
@@ -45418,35 +45448,35 @@ function chainFailures(seat2, attempts) {
 
 // src/runner/lifecycle-verify.ts
 import { spawnSync as spawnSync10 } from "child_process";
-import { createHash as createHash18 } from "crypto";
+import { createHash as createHash19 } from "crypto";
 import { mkdirSync as mkdirSync29, mkdtempSync as mkdtempSync5, rmSync as rmSync17, writeFileSync as writeFileSync20 } from "fs";
 import { arch, platform, release } from "os";
-import { basename as basename25, join as join53 } from "path";
+import { basename as basename25, join as join54 } from "path";
 
 // src/lifecycle/gate.ts
 init_hash();
 import { spawnSync as spawnSync9 } from "child_process";
-import { createHash as createHash17, randomBytes as randomBytes5 } from "crypto";
+import { createHash as createHash18, randomBytes as randomBytes5 } from "crypto";
 import {
   closeSync as closeSync5,
   copyFileSync as copyFileSync2,
-  existsSync as existsSync43,
+  existsSync as existsSync44,
   fstatSync,
   lstatSync as lstatSync8,
   mkdirSync as mkdirSync28,
   mkdtempSync as mkdtempSync4,
   openSync as openSync5,
   readdirSync as readdirSync14,
-  readFileSync as readFileSync39,
-  realpathSync as realpathSync17,
+  readFileSync as readFileSync40,
+  realpathSync as realpathSync18,
   renameSync as renameSync8,
   rmSync as rmSync16,
-  statSync as statSync20,
+  statSync as statSync21,
   utimesSync as utimesSync2,
   writeFileSync as writeFileSync19
 } from "fs";
 import { hostname as hostname2, tmpdir as tmpdir3, userInfo as userInfo3 } from "os";
-import { basename as basename24, dirname as dirname25, isAbsolute as isAbsolute17, join as join52, relative as relative13, resolve as resolve19, sep as sep9 } from "path";
+import { basename as basename24, dirname as dirname25, isAbsolute as isAbsolute18, join as join53, relative as relative13, resolve as resolve19, sep as sep10 } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 
 // src/runner/structured-result.ts
@@ -45462,7 +45492,7 @@ var isReport = new import_ajv15.default().compile({
     }
   }
 });
-function structuredOutcome(stdout, exitCode, required) {
+function structuredOutcome(stdout, exitCode, required, expectedFailure) {
   if (exitCode < 0)
     return { status: "inconclusive", reason: "process did not exit normally" };
   if (exitCode !== 0)
@@ -45481,9 +45511,11 @@ function structuredOutcome(stdout, exitCode, required) {
       return { status: "inconclusive", reason: "duplicate named outcome" };
     outcomes.set(item.id, item.status);
   }
-  if (required.some((id) => outcomes.get(id) === "failed"))
+  if (required.some((id) => id !== expectedFailure && outcomes.get(id) === "failed"))
     return { status: "failed", reason: "a required named outcome reports failure" };
-  if (required.length === 0 || required.some((id) => outcomes.get(id) !== "passed"))
+  if (expectedFailure !== undefined && (!required.includes(expectedFailure) || outcomes.get(expectedFailure) !== "failed"))
+    return { status: "inconclusive", reason: "the expected baseline reproduction did not fail" };
+  if (required.length === 0 || required.some((id) => id !== expectedFailure && outcomes.get(id) !== "passed"))
     return { status: "inconclusive", reason: "required named outcomes are missing or skipped" };
   return { status: "passed" };
 }
@@ -45517,7 +45549,21 @@ function renderReviewerEvidence(bundle) {
         entry.reason
       ].filter(Boolean).join(" \u2014 "))
     },
-    { heading: "Limitations", lines: bundle.limitations }
+    { heading: "Limitations", lines: bundle.limitations },
+    {
+      heading: "Evidence changes",
+      lines: [
+        ...(bundle.evidence_changes?.stale_attempts ?? []).map(({ revision, receipts }) => `Stale snapshot ${revision} \u2014 ${receipts.map(({ id }) => id).join(", ")}`),
+        ...(bundle.evidence_changes?.refused_references ?? []).map(({ receipt, code }) => `${receipt} \u2014 ${code}`)
+      ]
+    },
+    {
+      heading: "Review ledger closure",
+      lines: (bundle.review_ledger?.closures ?? []).map(({ finding, basis }) => {
+        const citation = basis.kind === "authorized-exception" ? `${basis.order} \u2014 ${basis.reason}` : basis.kind === "source-rule" ? [basis.rule, ...basis.seats.map(({ evidence }) => evidence.ref)].filter(Boolean).join(", ") : basis.evidence.ref;
+        return `${finding} \u2014 ${basis.kind} \u2014 ${basis.head} \u2014 ${citation}`;
+      })
+    }
   ];
   const html = [
     '<!doctype html><html lang="en"><meta charset="utf-8">',
@@ -45548,8 +45594,11 @@ function renderReviewerEvidence(bundle) {
 var digest2 = (bytes) => `sha256:${createHash14("sha256").update(bytes).digest("hex")}`;
 var EXTENSIONS = new Map([
   ["ticket", "json"],
+  ["review-ledger", "jsonl"],
   ["receipt", "json"],
   ["result", "json"],
+  ["baseline-result", "json"],
+  ["runner-attestation", "json"],
   ["log", "log"],
   ["gate-entrypoint", "mjs"]
 ]);
@@ -45591,6 +45640,12 @@ function writeReviewerEvidence(directory, input) {
       });
       continue;
     }
+    const executionArtifacts = [
+      receiptArtifact,
+      ...receipt.artifacts.map(({ kind, digest: hash, extension }) => addArtifact(kind, hash, input.readArtifact(hash), extension))
+    ];
+    if (receipt.attestation !== undefined)
+      executionArtifacts.push(addArtifact("runner-attestation", receipt.attestation.digest, receipt.attestation.bytes));
     executions.push({
       id,
       receipt: ref.id,
@@ -45601,16 +45656,17 @@ function writeReviewerEvidence(directory, input) {
       exit_status: receipt.exit_status,
       reason: receipt.reason,
       provenance: receipt.provenance,
-      artifacts: [
-        receiptArtifact,
-        ...receipt.artifacts.map(({ kind, digest: hash, extension }) => addArtifact(kind, hash, input.readArtifact(hash), extension))
-      ]
+      artifacts: executionArtifacts
     });
   }
   const limitations = [
     "Lifecycle attestations depend on supervisor control of runner state. Content hashes identify bytes.",
     "This bundle describes the local ship decision. Deployment, publication and uncaptured artifacts are unavailable."
   ];
+  const reviewLedger2 = input.reviewLedger;
+  const ledgerArtifact = reviewLedger2 === undefined ? undefined : addArtifact("review-ledger", reviewLedger2.sha256, reviewLedger2.bytes);
+  if (reviewLedger2 !== undefined)
+    limitations.push("Review ledger closure bases reflect the ledger writer's attestations and do not change the ship decision.");
   const ticketArtifact = input.ticket === undefined ? undefined : addArtifact("ticket", input.ticket.hash, input.readArtifact(input.ticket.hash));
   let installation;
   if (input.entrypoint !== undefined) {
@@ -45639,18 +45695,40 @@ function writeReviewerEvidence(directory, input) {
     },
     policy_binding: input.policyBinding,
     obligations: input.obligations ?? [],
+    evidence_changes: {
+      stale_attempts: input.staleAttempts ?? [],
+      refused_references: decision.reasons.flatMap(({ evidence, code, detail }) => evidence === undefined ? [] : [{ receipt: evidence, code, detail }])
+    },
     lifecycle_policy: decision.policy?.name ?? "interactive",
     trust: decision.trust,
+    review_ledger: reviewLedger2 === undefined ? undefined : {
+      artifact: ledgerArtifact,
+      trust: "ledger-attested",
+      closures: reviewLedger2.closures
+    },
     decided_at: decision.decided_at,
     outcome: decision.outcome,
     reasons: decision.reasons,
     criteria: input.criteria,
-    scenarios: executions.map(({ id, check: check2, supports, artifacts: references }) => ({
-      id: `scenario-${id}`,
-      check: check2,
-      criteria: supports,
-      steps: [{ execution: id, artifacts: references }]
-    })),
+    scenarios: executions.map(({ id, check: check2, state, supports, artifacts: references }) => {
+      const pair = input.obligations?.find((obligation) => obligation.id === check2)?.regression;
+      const baseline = references.filter((ref) => ref.startsWith("baseline-"));
+      return {
+        id: `scenario-${id}`,
+        check: check2,
+        criteria: supports,
+        closure_basis: pair !== undefined && state === "admitted" ? "executed-behavior" : undefined,
+        steps: pair === undefined ? [{ execution: id, artifacts: references }] : [
+          { execution: id, role: "baseline", revision: pair.baseline, artifacts: baseline },
+          {
+            execution: id,
+            role: "candidate",
+            revision: decision.head.revision,
+            artifacts: references.filter((ref) => !baseline.includes(ref))
+          }
+        ]
+      };
+    }),
     executions,
     artifacts: [...artifacts.values()],
     limitations
@@ -45666,14 +45744,1590 @@ function writeReviewerEvidence(directory, input) {
   writeFileSync17(join49(directory, "index.html"), html);
 }
 
+// src/review/ledger.ts
+init_common_schema();
+var import__202013 = __toESM(require_2020(), 1);
+var import_ajv_formats5 = __toESM(require_dist(), 1);
+import { createHash as createHash15 } from "crypto";
+import { appendFileSync as appendFileSync4, existsSync as existsSync41, readFileSync as readFileSync37, realpathSync as realpathSync17, statSync as statSync19 } from "fs";
+import { join as join50, sep as sep9 } from "path";
+// schemas/review-ledger.schema.json
+var review_ledger_schema_default = {
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $id: "https://agent-kit.local/schemas/review-ledger.schema.json",
+  title: "Review convergence ledger event",
+  description: "One line of a review convergence ledger: the append-only JSONL file `ak review ledger add` writes for one pull request (docs/decisions/0018-review-convergence.md). A line is never edited. A status change is a new line for the same finding id, and the current state of every finding is a fold over the lines, so two readers of the same file reach the same state and an interrupted write loses at most one line. `seq` counts lines from 1 with no gap, which is how a reader tells a torn line from a removed one. This is not the learning runtime's review ledger (review-event.schema.json), which records review comments after the fact. Field names follow finding.schema.json where the two describe the same thing: `severity`, `fingerprint`, `evidence`. The ledger is evidence a gate holds. Nothing in it grants authority, and `ak review decide` does not authenticate who appended a line.",
+  type: "object",
+  required: ["v", "seq", "kind"],
+  oneOf: [
+    { $ref: "#/$defs/scope-open" },
+    { $ref: "#/$defs/round-open" },
+    { $ref: "#/$defs/verdict" },
+    { $ref: "#/$defs/round-close" },
+    { $ref: "#/$defs/carry" },
+    { $ref: "#/$defs/finding" },
+    { $ref: "#/$defs/seat" },
+    { $ref: "#/$defs/repeat" },
+    { $ref: "#/$defs/flip" },
+    { $ref: "#/$defs/duplicate" },
+    { $ref: "#/$defs/response" },
+    { $ref: "#/$defs/evidence" },
+    { $ref: "#/$defs/closure" },
+    { $ref: "#/$defs/followup" },
+    { $ref: "#/$defs/council" },
+    { $ref: "#/$defs/owner" },
+    { $ref: "#/$defs/extension" }
+  ],
+  $defs: {
+    v: { description: "Ledger line format version.", const: 1 },
+    seq: { description: "Position of the line in the file, from 1, with no gap.", type: "integer", minimum: 1 },
+    finding_id: {
+      description: "Assigned by the tool in order of first report and stable for the life of the pull request.",
+      type: "string",
+      pattern: "^F[1-9][0-9]*$"
+    },
+    seat_id: {
+      description: "The seat that reported or ruled. `pipeline` names the delivery pipeline's Review, whose findings are imported in round 0 and which never rules.",
+      $ref: "common.schema.json#/$defs/kebab_id"
+    },
+    head: {
+      description: "The exact head a line was recorded against.",
+      $ref: "common.schema.json#/$defs/revision"
+    },
+    severity: {
+      description: "The same four values finding.schema.json uses. P0 is a wrong merge, data loss or a security defect. P1 is a defect in ordinary use. P2 is an edge case outside ordinary use. P3 is a note. P2 and P3 never block.",
+      enum: ["P0", "P1", "P2", "P3"]
+    },
+    category: {
+      description: "What kind of defect the finding claims. `security`, `destructive` and `data-loss` are the always-block classes, and only with a `risk` sentence.",
+      enum: ["correctness", "security", "destructive", "data-loss", "convention", "reuse", "test-gap", "docs"]
+    },
+    status: {
+      description: "`open`, `addressed` and `disputed` are unresolved. `closed`, `deferred`, `dropped` and `observation` are terminal until a reopen the engine admits.",
+      enum: ["open", "disputed", "addressed", "closed", "deferred", "dropped", "observation"]
+    },
+    risk: {
+      description: "What makes an always-block class concrete: the asset at risk and the action that harms it. A finding in one of those classes without this object is a form error and blocks only as an ordinary finding.",
+      type: "object",
+      additionalProperties: false,
+      required: ["asset", "action"],
+      properties: {
+        asset: { $ref: "common.schema.json#/$defs/nonempty_string" },
+        action: { $ref: "common.schema.json#/$defs/nonempty_string" }
+      }
+    },
+    anchor: {
+      description: "Where the finding sits, computed by the tool from the snapshot and never by the reviewer: the file, the enclosing symbol, the line at the head where the finding was first seen, and the digest of the symbol's body.",
+      type: "object",
+      additionalProperties: false,
+      required: ["file", "symbol", "line", "blob"],
+      properties: {
+        file: { $ref: "common.schema.json#/$defs/repo_path" },
+        symbol: {
+          description: "Empty when the line has no enclosing symbol or no snapshot was given.",
+          type: "string"
+        },
+        line: { type: "integer", minimum: 1 },
+        blob: { $ref: "common.schema.json#/$defs/hash" }
+      }
+    },
+    evidence_item: {
+      description: "One piece of evidence for or against a finding. A `repro` is a reviewer's test or command that a worker ran: `exit` is its exit status at `head`, and `base_exit` is its exit status at the merge base. Red at the head and green at the base is an introduced defect. Red at both is pre-existing. `red-green` is the author's test, red before the fix and green after. `reading` is an argument from a file and line. `council` is a council record.",
+      type: "object",
+      additionalProperties: false,
+      required: ["kind", "ref", "head", "sha256"],
+      properties: {
+        kind: { enum: ["repro", "red-green", "reading", "council"] },
+        ref: { $ref: "common.schema.json#/$defs/nonempty_string" },
+        head: { $ref: "#/$defs/head" },
+        exit: { type: "integer", minimum: 0 },
+        base_exit: { type: "integer", minimum: 0 },
+        sha256: { $ref: "common.schema.json#/$defs/hash" }
+      },
+      if: { properties: { kind: { const: "repro" } } },
+      then: { required: ["exit", "base_exit"] }
+    },
+    "scope-open": {
+      description: "A full re-review trigger fired: a new review scope starts at round 1. Rows stay and earlier approvals no longer count. A pull request may open one new scope; a further one holds it for a split-or-replan decision.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "scope", "trigger", "head"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "scope-open" },
+        scope: { type: "integer", minimum: 2 },
+        trigger: {
+          enum: [
+            "large-rebase",
+            "path-identity",
+            "risk-tier-rise",
+            "surface-changed",
+            "scope-growth",
+            "requirement-change"
+          ]
+        },
+        head: { $ref: "#/$defs/head" }
+      }
+    },
+    "round-open": {
+      description: "A review round starts at `head`. Round 0 is the import of the delivery pipeline's findings. Round 1 is the one full review of a scope. Later rounds are closure rounds, up to the cap. A `bounded` round is the one closure round a council ruling may order after the cap.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "scope", "round", "mode", "head"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "round-open" },
+        scope: { type: "integer", minimum: 1 },
+        round: { type: "integer", minimum: 0 },
+        mode: { enum: ["import", "full", "closure", "bounded"] },
+        head: { $ref: "#/$defs/head" },
+        max_rounds: {
+          description: "Only on round 1 of a scope: the scope's round cap, when it is lower than the policy's. Nothing raises the cap.",
+          enum: [2, 3]
+        }
+      }
+    },
+    verdict: {
+      description: "A seat delivered its review in the open round. `word` is the seat's own verdict word. It alone never makes the verdict `blocked`: only ledger rows block. Approval needs at least one seat whose latest verdict in the scope is `approve`.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "seat", "word"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "verdict" },
+        seat: { $ref: "#/$defs/seat_id" },
+        word: { enum: ["approve", "block"] }
+      }
+    },
+    "round-close": {
+      description: "The open round's batch is complete. The engine applies the closure rules and, at the cap, the cap outcomes when it reads this line. `anchors` carries the digest of each listed row's symbol body at this round's head, which is what a later reopen is compared with.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "round-close" },
+        anchors: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["id", "blob"],
+            properties: {
+              id: { $ref: "#/$defs/finding_id" },
+              blob: { $ref: "common.schema.json#/$defs/hash" }
+            }
+          }
+        }
+      }
+    },
+    carry: {
+      description: "The head moved with an empty delta by patch id. No seat is called and the earlier review carries to `head`.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "head"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "carry" },
+        head: { $ref: "#/$defs/head" }
+      }
+    },
+    finding: {
+      description: "A finding seen for the first time. `fingerprint` is sha256 over category, file, symbol and cause key, and `theme` is sha256 over category, file and symbol. Neither has a line number, so moved code neither duplicates nor hides a finding. `in_scope` says whether the finding sits inside the delta scope of its round; it is true in a full round. `rule` cites the project rule a `convention` finding rests on. `candidates` lists earlier rows with the same theme and a different fingerprint. `status` and `disposition` are set only on an imported pipeline finding.",
+      type: "object",
+      additionalProperties: false,
+      required: [
+        "v",
+        "seq",
+        "kind",
+        "id",
+        "fingerprint",
+        "theme",
+        "anchor",
+        "severity",
+        "category",
+        "origin",
+        "seat",
+        "first_seen_head",
+        "first_seen_scope",
+        "first_seen_round",
+        "cause_key",
+        "text",
+        "in_scope"
+      ],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "finding" },
+        id: { $ref: "#/$defs/finding_id" },
+        fingerprint: { $ref: "common.schema.json#/$defs/hash" },
+        theme: { $ref: "common.schema.json#/$defs/hash" },
+        anchor: { $ref: "#/$defs/anchor" },
+        severity: { $ref: "#/$defs/severity" },
+        category: { $ref: "#/$defs/category" },
+        origin: { enum: ["introduced", "pre-existing"] },
+        seat: { $ref: "#/$defs/seat_id" },
+        first_seen_head: { $ref: "#/$defs/head" },
+        first_seen_scope: { type: "integer", minimum: 1 },
+        first_seen_round: { type: "integer", minimum: 0 },
+        cause_key: { $ref: "common.schema.json#/$defs/kebab_id" },
+        text: { $ref: "common.schema.json#/$defs/nonempty_string" },
+        suggested_fix: { $ref: "common.schema.json#/$defs/nonempty_string" },
+        in_scope: { type: "boolean" },
+        risk: { $ref: "#/$defs/risk" },
+        rule: { $ref: "common.schema.json#/$defs/nonempty_string" },
+        candidates: { type: "array", items: { $ref: "#/$defs/finding_id" } },
+        status: { enum: ["closed", "deferred", "dropped", "observation"] },
+        disposition: { $ref: "common.schema.json#/$defs/nonempty_string" }
+      }
+    },
+    seat: {
+      description: "Another seat reported the fingerprint of an unresolved row. The seat joins the row's holders and no new id is assigned.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "id", "seat"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "seat" },
+        id: { $ref: "#/$defs/finding_id" },
+        seat: { $ref: "#/$defs/seat_id" }
+      }
+    },
+    repeat: {
+      description: "A seat reported the fingerprint of a row that is already terminal. The report is not shown to the author. `blob` is the digest of the symbol body at this round's head. The engine reopens the row only when that digest differs from the one recorded when the row was closed and the report is inside the delta scope, or when an always-block class is newly made concrete by `risk`.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "id", "seat", "in_scope"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "repeat" },
+        id: { $ref: "#/$defs/finding_id" },
+        seat: { $ref: "#/$defs/seat_id" },
+        blob: { $ref: "common.schema.json#/$defs/hash" },
+        in_scope: { type: "boolean" },
+        risk: { $ref: "#/$defs/risk" }
+      }
+    },
+    flip: {
+      description: "A seat tried to change a terminal row's status with no change in its anchor and no new evidence. The attempt was rejected. The line is a record for the metrics and changes no state.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "id", "seat", "reason"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "flip" },
+        id: { $ref: "#/$defs/finding_id" },
+        seat: { $ref: "#/$defs/seat_id" },
+        reason: { $ref: "common.schema.json#/$defs/nonempty_string" }
+      }
+    },
+    duplicate: {
+      description: "A judgment made outside the engine that row `id` reports the same defect as the earlier row `of`. The later row is dropped and its report counts as a report of the earlier one. Absent this line two candidate rows stay separate.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "id", "of"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "duplicate" },
+        id: { $ref: "#/$defs/finding_id" },
+        of: { $ref: "#/$defs/finding_id" }
+      }
+    },
+    response: {
+      description: "The author's answer to an unresolved row: `fixed`, normally with a red-green pair, or `dispute` with a claim and a reason. The author never closes a row.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "id", "response"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "response" },
+        id: { $ref: "#/$defs/finding_id" },
+        response: { enum: ["fixed", "dispute"] },
+        claim: {
+          description: "What a dispute asserts. Seats that agree drop the row under this disposition, or defer it when the claim is `follow-up`.",
+          enum: ["unsupported", "pre-existing", "out-of-scope", "follow-up"]
+        },
+        reason: { $ref: "common.schema.json#/$defs/nonempty_string" },
+        evidence: { type: "array", items: { $ref: "#/$defs/evidence_item" } }
+      },
+      if: { properties: { response: { const: "dispute" } } },
+      then: { required: ["claim", "reason"] }
+    },
+    evidence: {
+      description: "Evidence attached to a row inside a round. A `repro` that is red at the head and green at the merge base keeps or makes the row open. A row with a red `repro` closes when a later `repro` line is green.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "id", "evidence"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "evidence" },
+        id: { $ref: "#/$defs/finding_id" },
+        evidence: { $ref: "#/$defs/evidence_item" }
+      }
+    },
+    closure: {
+      description: "A seat's closure answer for one row in the open round. On a disputed row `addressed` means the seat agrees with the author.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "id", "seat", "vote"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "closure" },
+        id: { $ref: "#/$defs/finding_id" },
+        seat: { $ref: "#/$defs/seat_id" },
+        vote: { enum: ["addressed", "not-addressed"] },
+        basis: {
+          allOf: [{ $ref: "#/$defs/evidence_item" }, { properties: { kind: { const: "reading" } } }]
+        },
+        location: {
+          description: "The file and line in the delta the seat points at.",
+          $ref: "common.schema.json#/$defs/nonempty_string"
+        }
+      }
+    },
+    followup: {
+      description: "The follow-up filed for a row. Every deferred row needs one before the engine approves.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "id", "ref"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "followup" },
+        id: { $ref: "#/$defs/finding_id" },
+        ref: { $ref: "common.schema.json#/$defs/nonempty_string" }
+      }
+    },
+    council: {
+      description: "The one council call a pull request gets at the cap. `record` is the digest of the council record. A `follow-up` ruling defers the row. `fix` and `escalate` leave it open for one bounded closure round. Always-block rows are never on a council card.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "record", "rulings"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "council" },
+        record: { $ref: "common.schema.json#/$defs/hash" },
+        rulings: {
+          type: "array",
+          minItems: 1,
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["id", "choice"],
+            properties: {
+              id: { $ref: "#/$defs/finding_id" },
+              choice: { enum: ["follow-up", "fix", "escalate"] }
+            }
+          }
+        }
+      }
+    },
+    owner: {
+      description: "An owner's ruling on one row, recorded with the order it came in. Whoever appends the line attests the order; the ledger does not prove it.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "order", "id", "status"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "owner" },
+        order: { $ref: "common.schema.json#/$defs/nonempty_string" },
+        id: { $ref: "#/$defs/finding_id" },
+        status: { enum: ["closed", "deferred", "dropped"] },
+        exception: {
+          type: "object",
+          additionalProperties: false,
+          required: ["head", "sha256", "reason"],
+          properties: {
+            head: { $ref: "#/$defs/head" },
+            sha256: { $ref: "common.schema.json#/$defs/hash" },
+            reason: { $ref: "common.schema.json#/$defs/nonempty_string" }
+          }
+        }
+      }
+    },
+    extension: {
+      description: "A human-authorized extension: one extra closure round past the cap in the current scope, recorded with the order it came in. Whoever appends the line attests the order.",
+      type: "object",
+      additionalProperties: false,
+      required: ["v", "seq", "kind", "order"],
+      properties: {
+        v: { $ref: "#/$defs/v" },
+        seq: { $ref: "#/$defs/seq" },
+        kind: { const: "extension" },
+        order: { $ref: "common.schema.json#/$defs/nonempty_string" }
+      }
+    },
+    finding_report: {
+      description: "What `ak review ledger add` takes for a finding a seat reported. The tool assigns the id, computes the fingerprint, the theme and the anchor, and decides whether the report is a new row, a second seat on an unresolved row or a repeat of a terminal one. `symbol` and `blob` are read only when no snapshot is given. `in_scope` defaults to true.",
+      type: "object",
+      additionalProperties: false,
+      required: ["kind", "seat", "severity", "category", "origin", "file", "line", "cause_key", "text"],
+      properties: {
+        kind: { const: "finding" },
+        seat: { $ref: "#/$defs/seat_id" },
+        severity: { $ref: "#/$defs/severity" },
+        category: { $ref: "#/$defs/category" },
+        origin: { enum: ["introduced", "pre-existing"] },
+        file: { $ref: "common.schema.json#/$defs/repo_path" },
+        line: { type: "integer", minimum: 1 },
+        symbol: { type: "string" },
+        blob: { $ref: "common.schema.json#/$defs/hash" },
+        cause_key: { $ref: "common.schema.json#/$defs/kebab_id" },
+        text: { $ref: "common.schema.json#/$defs/nonempty_string" },
+        suggested_fix: { $ref: "common.schema.json#/$defs/nonempty_string" },
+        in_scope: { type: "boolean" },
+        risk: { $ref: "#/$defs/risk" },
+        rule: { $ref: "common.schema.json#/$defs/nonempty_string" },
+        status: { enum: ["closed", "deferred", "dropped", "observation"] },
+        disposition: { $ref: "common.schema.json#/$defs/nonempty_string" }
+      }
+    }
+  }
+};
+
+// src/review/types.ts
+var UNRESOLVED = ["open", "disputed", "addressed"];
+var SCOPE_TRIGGERS = [
+  "large-rebase",
+  "path-identity",
+  "risk-tier-rise",
+  "surface-changed",
+  "scope-growth",
+  "requirement-change"
+];
+var PIPELINE_SEAT = "pipeline";
+var DEFAULT_POLICY = {
+  max_rounds: 3,
+  max_scopes: 2,
+  always_block: ["security", "destructive", "data-loss"],
+  blocking_severities: ["P0", "P1"],
+  triggers: { rebase_rewritten_percent: 30, growth_percent: 50, growth_lines: 400 }
+};
+
+// src/review/converge.ts
+function initialState(policy) {
+  return {
+    scope: 1,
+    round: 0,
+    max_rounds: policy.max_rounds,
+    open: null,
+    imported: false,
+    covered_head: null,
+    full_seats: [],
+    approving: [],
+    capped: false,
+    extensions: 0,
+    council: null,
+    bounded: false,
+    rows: [],
+    theme_rounds: [],
+    repeats: 0,
+    flips: 0,
+    problems: []
+  };
+}
+function isUnresolved(row) {
+  return UNRESOLVED.includes(row.status);
+}
+function isNote(row, policy) {
+  return !policy.blocking_severities.includes(row.severity) || row.origin === "pre-existing" || row.category === "convention" && row.rule === null;
+}
+function blocks(row) {
+  if (!isUnresolved(row))
+    return false;
+  return row.always_block || row.bar === "full" || row.red.length > 0;
+}
+function roundCap(state) {
+  return state.max_rounds + state.extensions;
+}
+function rowOf(state, id) {
+  return state.rows.find((row) => row.id === id);
+}
+function ordinal(id) {
+  return Number(id.slice(1));
+}
+function reviewHeld(row) {
+  return row.seats.some((seat2) => seat2 !== PIPELINE_SEAT);
+}
+function awaitsBoundedRound(state) {
+  return state.rows.some((row) => isUnresolved(row) && (row.ruling === "fix" || row.ruling === "escalate"));
+}
+function place(row, mode, policy) {
+  row.disposition = null;
+  row.followup = null;
+  if (row.always_block) {
+    row.status = "open";
+    row.bar = mode === "full" ? "full" : "closure";
+    return;
+  }
+  if (mode === "bounded" || mode === "closure" && !row.in_scope) {
+    row.status = "observation";
+    row.disposition = "out-of-scope";
+    return;
+  }
+  if (isNote(row, policy)) {
+    row.status = "deferred";
+    row.disposition = "note";
+    return;
+  }
+  row.status = "open";
+  row.bar = mode === "full" ? "full" : "closure";
+}
+function hitTheme(state, theme, open) {
+  if (open.mode !== "closure")
+    return;
+  if (state.theme_rounds.some((hit) => hit.theme === theme && hit.round === open.round))
+    return;
+  state.theme_rounds.push({ theme, round: open.round });
+}
+function reopen(state, row, open) {
+  row.status = "open";
+  row.disposition = null;
+  row.followup = null;
+  row.claim = null;
+  delete row.closure_basis;
+  row.bar = open.mode === "full" ? "full" : "closure";
+  row.reopened += 1;
+  hitTheme(state, row.theme, open);
+}
+function reopenReason(row, event, policy) {
+  if (event.risk !== undefined && !row.always_block && policy.always_block.includes(row.category))
+    return "always-block";
+  if (event.blob === undefined || event.blob === row.closed_blob || !event.in_scope)
+    return null;
+  return row.always_block || !isNote(row, policy) ? "anchor-changed" : null;
+}
+function roundOpenRefusal(state, event) {
+  if (state.open !== null)
+    return "a round is already open";
+  if (event.scope !== state.scope)
+    return `the current scope is ${state.scope}`;
+  if (event.mode === "import")
+    return event.round === 0 && state.scope === 1 && state.round === 0 && !state.imported ? null : "an import round is round 0, once, before round 1 of scope 1";
+  if (event.round !== state.round + 1)
+    return `the next round of scope ${state.scope} is ${state.round + 1}`;
+  if (event.max_rounds !== undefined && event.mode !== "full")
+    return "only round 1 of a scope sets its round cap";
+  if (event.mode === "full")
+    return event.round === 1 ? null : "a scope has one full round, and it is round 1";
+  if (event.round === 1)
+    return "round 1 of a scope is the full round";
+  if (event.mode === "closure")
+    return event.round <= roundCap(state) ? null : `the round cap of ${roundCap(state)} is reached`;
+  if (!state.capped || state.council === null)
+    return "a bounded round follows a council call at the cap";
+  if (state.bounded)
+    return "the one bounded round was already opened";
+  return awaitsBoundedRound(state) ? null : "no row carries a council ruling of fix or escalate";
+}
+function findingRefusal(state, event, open) {
+  if (event.id !== `F${state.rows.length + 1}`)
+    return `the next finding id is F${state.rows.length + 1}`;
+  if (state.rows.some((row) => row.fingerprint === event.fingerprint))
+    return "the fingerprint is already in the ledger: report a seat or a repeat";
+  if (event.first_seen_head !== open.head || event.first_seen_scope !== open.scope || event.first_seen_round !== open.round)
+    return "first_seen does not name the open round";
+  if (open.mode === "import")
+    return event.seat === PIPELINE_SEAT ? null : "an import round takes pipeline findings";
+  if (event.seat === PIPELINE_SEAT)
+    return "a pipeline finding is imported in round 0";
+  return event.status === undefined && event.disposition === undefined ? null : "only an imported finding states its status";
+}
+function duplicateRefusal(state, event) {
+  const later = rowOf(state, event.id);
+  const earlier = rowOf(state, event.of);
+  if (later === undefined || earlier === undefined)
+    return "both rows must exist";
+  if (ordinal(event.of) >= ordinal(event.id))
+    return "a row is a duplicate of an earlier row";
+  if (later.disposition?.startsWith("duplicate:") === true)
+    return `${later.id} is already a duplicate`;
+  if (!isUnresolved(earlier) && (later.always_block || later.red.length > 0))
+    return `${later.id} carries evidence the closed row ${earlier.id} does not: it stays a row`;
+  if (later.always_block && !earlier.always_block)
+    return `${later.id} always blocks and ${earlier.id} does not: it stays a row`;
+  return null;
+}
+function councilRefusal(state, event) {
+  if (state.open !== null)
+    return "a council ruling is recorded between rounds";
+  if (!state.capped || state.round < roundCap(state))
+    return "the council is called at the round cap";
+  if (state.council !== null)
+    return "the one council call of this pull request was already recorded";
+  const ids = event.rulings.map((ruling) => ruling.id);
+  if (new Set(ids).size !== ids.length)
+    return "a row has one ruling";
+  const refused2 = ids.find((id) => {
+    const row = rowOf(state, id);
+    return row === undefined || !isUnresolved(row) || row.escalate === null || row.always_block;
+  });
+  return refused2 === undefined ? null : `${refused2} is not an escalated row the council may rule on`;
+}
+function inRoundRefusal(state, event, open) {
+  if (event.kind === "finding")
+    return findingRefusal(state, event, open);
+  if (event.kind === "round-close") {
+    if (open.mode !== "import" && open.seats.length === 0)
+      return "no seat delivered a verdict in this round";
+    const missing2 = event.anchors?.find((anchor) => rowOf(state, anchor.id) === undefined);
+    return missing2 === undefined ? null : `no row ${missing2.id}`;
+  }
+  if (open.mode === "import")
+    return "an import round takes pipeline findings only";
+  if (event.kind === "verdict") {
+    if (event.seat === PIPELINE_SEAT)
+      return "the pipeline delivers no verdict";
+    return open.seats.includes(event.seat) ? `${event.seat} already delivered a verdict in this round` : null;
+  }
+  if (event.kind === "duplicate")
+    return duplicateRefusal(state, event);
+  if (event.kind !== "seat" && event.kind !== "repeat" && event.kind !== "flip" && event.kind !== "evidence" && event.kind !== "closure")
+    return null;
+  const row = rowOf(state, event.id);
+  if (row === undefined)
+    return `no row ${event.id}`;
+  if (event.kind === "evidence")
+    return event.evidence.kind === "repro" && event.evidence.head !== open.head ? "a reproduction counts at the head of the open round" : null;
+  if (event.seat === PIPELINE_SEAT)
+    return "the pipeline never rules";
+  if (event.kind === "flip")
+    return null;
+  if (event.kind === "repeat")
+    return isUnresolved(row) ? `${row.id} is unresolved: report a seat` : null;
+  if (event.kind === "closure") {
+    if (!isUnresolved(row))
+      return `${row.id} is ${row.status}: there is nothing to close`;
+    if (event.basis !== undefined && (event.vote !== "addressed" || event.basis.kind !== "reading" || event.basis.head !== open.head))
+      return "a source or rule closure needs an addressed vote and reading evidence at the open head";
+    return row.votes.some((vote) => vote.seat === event.seat) ? `${event.seat} already ruled on ${row.id}` : null;
+  }
+  if (row.seats.includes(event.seat))
+    return `${event.seat} already holds ${row.id}`;
+  return isUnresolved(row) || row.status === "observation" && !reviewHeld(row) ? null : `${row.id} is ${row.status}: report a repeat`;
+}
+var IN_ROUND = [
+  "verdict",
+  "round-close",
+  "finding",
+  "seat",
+  "repeat",
+  "flip",
+  "duplicate",
+  "evidence",
+  "closure"
+];
+function refusal(state, event) {
+  if (IN_ROUND.includes(event.kind))
+    return state.open === null ? "no round is open" : inRoundRefusal(state, event, state.open);
+  switch (event.kind) {
+    case "scope-open":
+      if (state.open !== null)
+        return "a round is open";
+      return event.scope === state.scope + 1 ? null : `the next scope is ${state.scope + 1}`;
+    case "round-open":
+      return roundOpenRefusal(state, event);
+    case "carry":
+      if (state.open !== null)
+        return "a round is open";
+      return state.covered_head === null ? "no round of this scope has closed: there is no review to carry" : null;
+    case "response": {
+      const row = rowOf(state, event.id);
+      if (row === undefined)
+        return `no row ${event.id}`;
+      return isUnresolved(row) ? null : `${row.id} is ${row.status}: the author answers an unresolved row`;
+    }
+    case "followup":
+      return rowOf(state, event.id) === undefined ? `no row ${event.id}` : null;
+    case "owner":
+      if (rowOf(state, event.id) === undefined)
+        return `no row ${event.id}`;
+      if (event.exception !== undefined && (state.open !== null || event.exception.head !== state.covered_head))
+        return "an authorized exception must name the exact closed review head";
+      return null;
+    case "council":
+      return councilRefusal(state, event);
+    case "extension":
+      if (state.open !== null)
+        return "a round is open";
+      if (!state.capped || state.bounded)
+        return "an extension adds one closure round at the cap";
+      return state.extensions === 0 ? null : "this scope already has its one extension";
+    default:
+      return null;
+  }
+}
+function applyFinding(state, event, open, policy) {
+  const concrete = policy.always_block.includes(event.category);
+  const row = {
+    id: event.id,
+    fingerprint: event.fingerprint,
+    theme: event.theme,
+    anchor: event.anchor,
+    severity: event.severity,
+    category: event.category,
+    origin: event.origin,
+    cause_key: event.cause_key,
+    text: event.text,
+    suggested_fix: event.suggested_fix ?? null,
+    rule: event.rule ?? null,
+    risk: event.risk ?? null,
+    first_seen: { head: event.first_seen_head, scope: event.first_seen_scope, round: event.first_seen_round },
+    seats: [event.seat],
+    status: "observation",
+    disposition: event.disposition ?? null,
+    followup: null,
+    evidence: [],
+    red: [],
+    repro: "none",
+    always_block: concrete && event.risk !== undefined,
+    form_error: concrete && event.risk === undefined,
+    in_scope: open.mode === "full" || event.in_scope,
+    bar: "closure",
+    closed_blob: event.anchor.blob,
+    escalate: null,
+    ruling: null,
+    claim: null,
+    reopened: 0,
+    votes: []
+  };
+  state.rows.push(row);
+  if (open.mode === "import") {
+    row.status = event.status ?? "observation";
+    return;
+  }
+  place(row, open.mode, policy);
+  if (row.status === "open")
+    hitTheme(state, row.theme, open);
+}
+function applyEvidence(state, event, open, policy) {
+  const row = rowOf(state, event.id);
+  if (row === undefined)
+    return;
+  const item = event.evidence;
+  row.evidence.push(item);
+  if (item.kind !== "repro")
+    return;
+  if (item.exit === undefined || item.exit === 0) {
+    if (!row.red.includes(item.ref))
+      return;
+    row.red = row.red.filter((ref) => ref !== item.ref);
+    if (row.red.length > 0)
+      return;
+    row.repro = "green";
+    if (!isUnresolved(row))
+      return;
+    row.status = "closed";
+    row.disposition = "fixed";
+    row.escalate = null;
+    row.closure_basis = {
+      kind: "executed-behavior",
+      head: open.head,
+      evidence: item,
+      trust: "ledger-attested"
+    };
+    return;
+  }
+  if (item.base_exit === undefined)
+    return;
+  if (item.base_exit !== 0) {
+    if (row.red.length > 0)
+      return;
+    row.origin = "pre-existing";
+    if (row.always_block || !isUnresolved(row))
+      return;
+    row.status = "deferred";
+    row.disposition = "pre-existing";
+    row.escalate = null;
+    return;
+  }
+  row.origin = "introduced";
+  if (!row.always_block && (isNote(row, policy) || row.status === "observation"))
+    return;
+  if (!row.red.includes(item.ref))
+    row.red.push(item.ref);
+  row.repro = "red";
+  if (!isUnresolved(row))
+    reopen(state, row, open);
+}
+function applyRepeat(state, event, open, policy) {
+  state.repeats += 1;
+  const row = rowOf(state, event.id);
+  if (row === undefined)
+    return;
+  const reason2 = reopenReason(row, event, policy);
+  if (reason2 === null)
+    return;
+  if (reason2 === "always-block") {
+    row.risk = event.risk ?? null;
+    row.always_block = true;
+    row.form_error = false;
+  }
+  if (!row.seats.includes(event.seat))
+    row.seats.push(event.seat);
+  row.in_scope = event.in_scope;
+  row.red = [];
+  row.repro = "none";
+  reopen(state, row, open);
+}
+function applyClosure(state, event, open) {
+  const row = rowOf(state, event.id);
+  if (row === undefined)
+    return;
+  const vote = { seat: event.seat, vote: event.vote };
+  if (event.basis !== undefined)
+    Object.assign(vote, { basis: event.basis, seq: event.seq });
+  row.votes.push(vote);
+  if (event.vote === "not-addressed")
+    hitTheme(state, row.theme, open);
+}
+function defer(row, disposition) {
+  row.status = "deferred";
+  row.disposition = disposition;
+  row.escalate = null;
+}
+function resolveRow(row, open, seats) {
+  const agree = row.votes.filter((vote) => vote.vote === "addressed").length;
+  const disagree = row.votes.length - agree;
+  if (row.red.length > 0) {
+    row.status = "open";
+    return;
+  }
+  if (row.always_block) {
+    const every = open.seats.every((seat2) => row.votes.some((vote) => vote.seat === seat2 && vote.vote === "addressed"));
+    if (every) {
+      row.disposition = row.status === "disputed" ? row.claim ?? "unsupported" : "fixed";
+      row.status = row.status === "disputed" ? "dropped" : "closed";
+      row.escalate = null;
+    } else if (disagree > 0)
+      row.status = "open";
+    return;
+  }
+  if (row.status === "disputed") {
+    if (disagree > 0)
+      defer(row, "split");
+    else if (agree >= Math.min(2, Math.max(1, seats))) {
+      if (row.claim === "pre-existing" || row.claim === "follow-up")
+        defer(row, row.claim);
+      else {
+        row.status = "dropped";
+        row.disposition = row.claim ?? "unsupported";
+        row.escalate = null;
+      }
+    }
+    return;
+  }
+  if (disagree === 0 && agree > 0) {
+    row.status = "closed";
+    row.disposition = "fixed";
+    row.escalate = null;
+    return;
+  }
+  if (row.status === "addressed" && disagree > 0)
+    defer(row, "unreproduced");
+  else if (row.bar === "closure")
+    defer(row, "unreproduced");
+}
+function applyCap(state, open) {
+  const themes = state.theme_rounds.filter((hit) => hit.round === open.round).map((hit) => hit.theme);
+  const twice = themes.filter((theme) => state.theme_rounds.some((hit) => hit.theme === theme && hit.round === open.round - 1));
+  for (const row of state.rows) {
+    if (!isUnresolved(row))
+      continue;
+    if (row.always_block || row.red.length > 0)
+      row.escalate = "evidence";
+    else if (open.mode === "closure" && twice.includes(row.theme))
+      row.escalate = "design";
+    else if (row.escalate === null)
+      defer(row, "cap");
+  }
+  state.capped = true;
+}
+function applyRoundClose(state, open) {
+  state.open = null;
+  if (open.mode === "import")
+    return;
+  for (const row of state.rows) {
+    if (!isUnresolved(row))
+      continue;
+    resolveRow(row, open, state.full_seats.length);
+    if (row.status !== "closed" && row.status !== "dropped")
+      continue;
+    const seats = row.votes.flatMap(({ seat: seat2, seq, basis }) => basis === undefined || seq === undefined ? [] : [{ seat: seat2, seq, evidence: basis }]);
+    if (seats.length > 0)
+      row.closure_basis = { kind: "source-rule", head: open.head, rule: row.rule, seats };
+  }
+  if (open.mode === "bounded" || open.round >= state.max_rounds)
+    applyCap(state, open);
+  state.covered_head = open.head;
+}
+function applyInRound(state, event, open, policy) {
+  switch (event.kind) {
+    case "verdict":
+      open.seats.push(event.seat);
+      if (open.mode === "full")
+        state.full_seats.push(event.seat);
+      state.approving = state.approving.filter((seat2) => seat2 !== event.seat);
+      if (event.word === "approve")
+        state.approving.push(event.seat);
+      return;
+    case "round-close":
+      applyRoundClose(state, open);
+      for (const anchor of event.anchors ?? []) {
+        const row = rowOf(state, anchor.id);
+        if (row !== undefined)
+          row.closed_blob = anchor.blob;
+      }
+      return;
+    case "finding":
+      applyFinding(state, event, open, policy);
+      return;
+    case "seat": {
+      const row = rowOf(state, event.id);
+      if (row === undefined)
+        return;
+      const promoted = !isUnresolved(row);
+      row.seats.push(event.seat);
+      if (!promoted)
+        return;
+      place(row, open.mode, policy);
+      if (row.status === "open")
+        hitTheme(state, row.theme, open);
+      return;
+    }
+    case "repeat":
+      applyRepeat(state, event, open, policy);
+      return;
+    case "flip":
+      state.flips += 1;
+      return;
+    case "duplicate": {
+      const later = rowOf(state, event.id);
+      const earlier = rowOf(state, event.of);
+      if (later === undefined || earlier === undefined)
+        return;
+      if (isUnresolved(earlier)) {
+        for (const seat2 of later.seats)
+          if (!earlier.seats.includes(seat2))
+            earlier.seats.push(seat2);
+        for (const ref of later.red)
+          if (!earlier.red.includes(ref))
+            earlier.red.push(ref);
+        earlier.evidence.push(...later.evidence);
+        if (earlier.red.length > 0)
+          earlier.repro = "red";
+      } else
+        state.repeats += 1;
+      later.status = "dropped";
+      later.disposition = `duplicate:${earlier.id}`;
+      later.escalate = null;
+      return;
+    }
+    case "evidence":
+      applyEvidence(state, event, open, policy);
+      return;
+    case "closure":
+      applyClosure(state, event, open);
+      return;
+    default:
+  }
+}
+function applyBetweenRounds(state, event, policy) {
+  switch (event.kind) {
+    case "scope-open":
+      state.scope = event.scope;
+      state.round = 0;
+      state.max_rounds = policy.max_rounds;
+      state.covered_head = null;
+      state.full_seats = [];
+      state.approving = [];
+      state.capped = false;
+      state.extensions = 0;
+      state.theme_rounds = [];
+      for (const row of state.rows) {
+        row.escalate = null;
+        row.ruling = null;
+      }
+      return;
+    case "round-open":
+      state.open = { scope: event.scope, round: event.round, mode: event.mode, head: event.head, seats: [] };
+      if (event.mode === "import") {
+        state.imported = true;
+        return;
+      }
+      state.round = event.round;
+      if (event.max_rounds !== undefined)
+        state.max_rounds = Math.min(policy.max_rounds, event.max_rounds);
+      if (event.mode === "bounded")
+        state.bounded = true;
+      for (const row of state.rows)
+        row.votes = [];
+      return;
+    case "carry":
+      state.covered_head = event.head;
+      return;
+    case "response": {
+      const row = rowOf(state, event.id);
+      if (row === undefined)
+        return;
+      row.status = event.response === "fixed" ? "addressed" : "disputed";
+      row.claim = event.response === "dispute" ? event.claim ?? null : null;
+      row.evidence.push(...event.evidence ?? []);
+      return;
+    }
+    case "followup": {
+      const row = rowOf(state, event.id);
+      if (row !== undefined)
+        row.followup = event.ref;
+      return;
+    }
+    case "council":
+      state.council = event.record;
+      for (const ruling of event.rulings) {
+        const row = rowOf(state, ruling.id);
+        if (row === undefined)
+          continue;
+        row.ruling = ruling.choice;
+        if (ruling.choice === "follow-up")
+          defer(row, `council:${event.record}`);
+      }
+      return;
+    case "owner": {
+      const row = rowOf(state, event.id);
+      if (row === undefined)
+        return;
+      row.status = event.status;
+      row.disposition = `owner:${event.order}`;
+      row.escalate = null;
+      delete row.closure_basis;
+      if (event.exception !== undefined)
+        row.closure_basis = {
+          kind: "authorized-exception",
+          ...event.exception,
+          seq: event.seq,
+          order: event.order,
+          trust: "ledger-attested"
+        };
+      return;
+    }
+    case "extension":
+      state.extensions += 1;
+      return;
+    default:
+  }
+}
+function step(state, event, policy) {
+  const refused2 = refusal(state, event);
+  if (refused2 !== null)
+    return refused2;
+  if (state.open !== null && IN_ROUND.includes(event.kind))
+    applyInRound(state, event, state.open, policy);
+  else
+    applyBetweenRounds(state, event, policy);
+  return null;
+}
+function fold(events, policy) {
+  const state = initialState(policy);
+  events.forEach((event, index) => {
+    if (event.seq !== index + 1)
+      state.problems.push(`line ${index + 1}: seq is ${event.seq}`);
+    const refused2 = step(state, event, policy);
+    if (refused2 !== null)
+      state.problems.push(`line ${index + 1} (${event.kind}): ${refused2}`);
+  });
+  return state;
+}
+function card(row) {
+  const where = row.anchor.symbol === "" ? row.anchor.file : `${row.anchor.file} ${row.anchor.symbol}`;
+  const what = row.escalate === "design" ? `The theme of row ${row.id} (${row.category} in ${where}) was reopened in two consecutive rounds. Is the open finding a design decision for a follow-up, or a fix this pull request owes?` : `Row ${row.id} is still open at the round cap with a red reproduction. Does it go to a follow-up, or does this pull request owe the fix?`;
+  return {
+    id: row.id.toLowerCase(),
+    row: row.id,
+    theme: row.escalate === "design" ? row.theme : null,
+    question: `${what} Finding (${row.severity}, ${row.category}): ${row.text}`,
+    options: ["follow-up", "fix"],
+    approve: "follow-up"
+  };
+}
+function blockedAction(state, blocking, cap) {
+  const ids = blocking.map((row) => row.id).join(", ");
+  if (state.round < cap) {
+    const unanswered = blocking.some((row) => row.status === "open");
+    return unanswered ? { action: "fix", reason: `${ids} block and wait for the author's answer`, cards: [] } : { action: "closure-round", reason: `${ids} wait for a closure round`, cards: [] };
+  }
+  const eligible = blocking.filter((row) => row.escalate !== null && !row.always_block);
+  if (state.council === null && eligible.length > 0)
+    return {
+      action: "council",
+      reason: `${eligible.map((row) => row.id).join(", ")} block at the round cap: one council call`,
+      cards: eligible.map(card)
+    };
+  if (state.council !== null && !state.bounded && awaitsBoundedRound(state))
+    return { action: "bounded-closure", reason: `${ids} block after the council ruling: one bounded round`, cards: [] };
+  return { action: "owner-hold", reason: `${ids} block and no automatic step is left: the owner rules`, cards: [] };
+}
+function decide3(events, policy, context) {
+  const state = fold(events, policy);
+  const cap = roundCap(state);
+  const blocking = state.rows.filter(blocks);
+  const escalated = blocking.filter((row) => row.escalate !== null);
+  const unfiled = state.rows.filter((row) => row.status === "deferred" && row.followup === null);
+  const covered = state.covered_head !== null && state.covered_head === context.head;
+  const held = blocking.length > 0 ? "blocked" : "incomplete";
+  const result2 = (verdict, action, reasons, cards = []) => ({
+    verdict,
+    action,
+    reasons,
+    scope: state.scope,
+    round: state.round,
+    cap,
+    covered_head: state.covered_head,
+    blocking: blocking.map((row) => row.id),
+    escalate: escalated.map((row) => row.id),
+    cards,
+    followups_needed: unfiled.map((row) => row.id),
+    seats: covered ? [...state.full_seats] : []
+  });
+  if (state.scope > policy.max_scopes)
+    return result2(held, "captain-hold", [
+      `scope ${state.scope} is past the ${policy.max_scopes} a pull request may open: split or replan`
+    ]);
+  if (state.problems.length > 0 || context.integrity_failures.length > 0)
+    return result2(held, "repair", [...state.problems, ...context.integrity_failures]);
+  if (state.open !== null)
+    return result2(held, "close-round", [`round ${state.open.round} of scope ${state.open.scope} is open`]);
+  if (state.covered_head === null)
+    return result2(held, "review-round", [`no review round of scope ${state.scope} has closed`]);
+  if (blocking.length > 0) {
+    const next = blockedAction(state, blocking, cap);
+    return result2("blocked", next.action, [next.reason], next.cards);
+  }
+  if (!covered) {
+    return state.round < cap ? result2("incomplete", "closure-round", [
+      `the review covers ${state.covered_head}, not ${context.head}: the delta needs a closure pass or a carry`
+    ]) : result2("incomplete", "owner-hold", [
+      `the head moved to ${context.head} after the last round this scope may hold: an extension or a new scope is the owner's call`
+    ]);
+  }
+  const required = Math.max(1, context.seats_required);
+  if (state.full_seats.length < required)
+    return result2("incomplete", "repair", [
+      `round 1 of scope ${state.scope} sat ${state.full_seats.length} of ${required} required seats`
+    ]);
+  if (state.approving.length === 0)
+    return result2("incomplete", state.round < cap ? "closure-round" : "owner-hold", [
+      `no seat's latest verdict in scope ${state.scope} approves`
+    ]);
+  if (unfiled.length > 0)
+    return result2("incomplete", "file-follow-ups", [
+      `${unfiled.map((row) => row.id).join(", ")} are deferred with no follow-up reference`
+    ]);
+  if (context.evidence_missing.length > 0)
+    return result2("incomplete", "supply-evidence", [`missing at the head: ${context.evidence_missing.join(", ")}`]);
+  if (state.round >= state.max_rounds)
+    return result2("incomplete", "captain-hold", [
+      `round ${state.round} reached the ${state.max_rounds}-round cap: the change parks and is reported, never approved on its own`
+    ]);
+  return result2("approved", "none", []);
+}
+
+// src/review/ledger.ts
+var SCHEMA_ID = review_ledger_schema_default.$id;
+function sha2562(text5) {
+  return `sha256:${createHash15("sha256").update(text5).digest("hex")}`;
+}
+function fingerprint(category, file, symbol, causeKey) {
+  return sha2562(JSON.stringify([category, file, symbol, causeKey]));
+}
+function themeOf(category, file, symbol) {
+  return sha2562(JSON.stringify([category, file, symbol]));
+}
+var compiled2;
+function guards() {
+  if (compiled2 !== undefined)
+    return compiled2;
+  const ajv8 = new import__202013.default({ strict: false, allErrors: true, validateFormats: true });
+  import_ajv_formats5.default(ajv8);
+  ajv8.addSchema(common_schema_default);
+  const event = ajv8.compile(review_ledger_schema_default);
+  compiled2 = {
+    event,
+    report: ajv8.compile({ $ref: `${SCHEMA_ID}#/$defs/finding_report` }),
+    item: ajv8.compile({ type: "object", required: ["kind"], properties: { kind: { type: "string" } } }),
+    roundOpen: ajv8.compile({
+      type: "object",
+      additionalProperties: false,
+      required: ["kind", "head"],
+      properties: {
+        kind: { const: "round-open" },
+        head: { type: "string" },
+        mode: { enum: ["import", "full", "closure", "bounded"] },
+        max_rounds: { type: "integer" }
+      }
+    }),
+    roundClose: ajv8.compile({
+      type: "object",
+      additionalProperties: false,
+      required: ["kind"],
+      properties: {
+        kind: { const: "round-close" },
+        anchors: { $ref: `${SCHEMA_ID}#/$defs/round-close/properties/anchors` }
+      }
+    }),
+    byKind: (kind) => (kind in review_ledger_schema_default.$defs) ? ajv8.getSchema(`${SCHEMA_ID}#/$defs/${kind}`) : undefined
+  };
+  return compiled2;
+}
+function detail(errors2) {
+  return (errors2 ?? []).slice(0, 4).map((error2) => `${error2.instancePath === "" ? "the line" : error2.instancePath} ${error2.message ?? "is invalid"}`).join("; ");
+}
+function isLedgerEvent(value) {
+  return guards().event(value);
+}
+function eventProblem(kind, value) {
+  const validate = guards().byKind(kind);
+  if (validate === undefined)
+    return `no ledger line has kind ${JSON.stringify(kind)}`;
+  return validate(value) ? "does not match the ledger line schema" : detail(validate.errors);
+}
+var CODE_SYMBOL = /^[A-Za-z_$]/;
+var HEADING = /^#{1,6}\s/;
+var WORD = /[A-Za-z_$][\w$]*/g;
+var KEYWORDS2 = new Set([
+  "export",
+  "default",
+  "async",
+  "function",
+  "class",
+  "const",
+  "let",
+  "var",
+  "static",
+  "public",
+  "private",
+  "protected",
+  "interface",
+  "type",
+  "enum",
+  "abstract",
+  "declare",
+  "def",
+  "func",
+  "fn",
+  "pub"
+]);
+function startsSymbol(file, line) {
+  return file.endsWith(".md") ? HEADING.test(line) : CODE_SYMBOL.test(line);
+}
+function symbolName(file, line) {
+  if (file.endsWith(".md"))
+    return line.replace(/^#+\s*/, "").trim();
+  return (line.match(WORD) ?? []).find((word) => !KEYWORDS2.has(word)) ?? "";
+}
+function symbolsOf(file, text5) {
+  const lines = text5.split(`
+`);
+  const spans = [{ name: "", start: 0, end: lines.length }];
+  lines.forEach((line, index) => {
+    if (!startsSymbol(file, line))
+      return;
+    const last = spans.at(-1);
+    if (last !== undefined)
+      last.end = index;
+    spans.push({ name: symbolName(file, line), start: index, end: lines.length });
+  });
+  return spans;
+}
+function bodyBlob(text5, span2) {
+  return sha2562(text5.split(`
+`).slice(span2.start, span2.end).join(`
+`));
+}
+function anchorAt(file, text5, line) {
+  const spans = symbolsOf(file, text5);
+  const index = Math.max(0, line - 1);
+  const span2 = spans.findLast((candidate) => candidate.start <= index) ?? spans[0];
+  if (span2 === undefined)
+    return { symbol: "", blob: sha2562("") };
+  return { symbol: span2.name, blob: bodyBlob(text5, span2) };
+}
+function blobOf(file, text5, symbol) {
+  const span2 = symbolsOf(file, text5).find((candidate) => candidate.name === symbol);
+  return span2 === undefined ? null : bodyBlob(text5, span2);
+}
+function snapshotText(snapshot, file) {
+  const root = realpathSync17(snapshot);
+  const target = join50(root, file);
+  if (!existsSync41(target))
+    return null;
+  const real = realpathSync17(target);
+  if (!real.startsWith(`${root}${sep9}`))
+    throw new Error(`${file} resolves outside the snapshot`);
+  return statSync19(real).isFile() ? readFileSync37(real, "utf8") : null;
+}
+function anchorOf(report, snapshot) {
+  if (snapshot === undefined)
+    return { file: report.file, symbol: report.symbol ?? "", line: report.line, blob: report.blob ?? sha2562("") };
+  const text5 = snapshotText(snapshot, report.file) ?? "";
+  return { file: report.file, line: report.line, ...anchorAt(report.file, text5, report.line) };
+}
+function readLedger(path) {
+  if (!existsSync41(path))
+    return { events: [], torn: 0, unterminated: false, sha256: sha2562("") };
+  const text5 = readFileSync37(path, "utf8");
+  const events = [];
+  let torn = 0;
+  text5.split(`
+`).forEach((line, index) => {
+    if (line.trim() === "")
+      return;
+    let value;
+    try {
+      value = JSON.parse(line);
+    } catch {
+      torn += 1;
+      return;
+    }
+    if (!isLedgerEvent(value))
+      throw new Error(`${path}:${index + 1}: not a ledger line`);
+    if (value.seq !== events.length + 1)
+      throw new Error(`${path}:${index + 1}: seq is ${value.seq} and the next line is ${events.length + 1}`);
+    events.push(value);
+  });
+  return { events, torn, unterminated: text5 !== "" && !text5.endsWith(`
+`), sha256: sha2562(text5) };
+}
+function appendLedger(path, events, unterminated) {
+  if (events.length === 0)
+    return;
+  const lines = events.map((event) => `${JSON.stringify(event)}
+`).join("");
+  appendFileSync4(path, `${unterminated ? `
+` : ""}${lines}`, { mode: 384 });
+}
+function admit2(adding, input, kind, candidate) {
+  if (!guards().event(candidate))
+    throw new Error(`input ${input} (${kind}): ${eventProblem(kind, candidate)}`);
+  const refused2 = step(adding.state, candidate, adding.options.policy);
+  if (refused2 !== null)
+    throw new Error(`input ${input} (${kind}): ${refused2}`);
+  adding.seq += 1;
+  adding.appended.push(candidate);
+  return candidate;
+}
+function numbered(adding, rest) {
+  return { v: 1, seq: adding.seq + 1, ...rest };
+}
+function openRound(adding, input, kind) {
+  if (adding.state.open === null)
+    throw new Error(`input ${input} (${kind}): no round is open`);
+  return adding.state.open;
+}
+function knownRow(adding, input, row, report, anchor) {
+  if (isUnresolved(row) || row.status === "observation" && row.seats.every((seat2) => seat2 === PIPELINE_SEAT)) {
+    if (row.seats.includes(report.seat))
+      return {
+        input,
+        kind: "finding",
+        lines: [],
+        id: row.id,
+        status: row.status,
+        note: "already reported by this seat"
+      };
+    admit2(adding, input, "seat", numbered(adding, { kind: "seat", id: row.id, seat: report.seat }));
+    return { input, kind: "finding", lines: ["seat"], id: row.id, status: row.status };
+  }
+  const reopened = row.reopened;
+  const repeat = numbered(adding, {
+    kind: "repeat",
+    id: row.id,
+    seat: report.seat,
+    in_scope: report.in_scope ?? true
+  });
+  if (adding.options.snapshot !== undefined || report.blob !== undefined)
+    repeat.blob = anchor.blob;
+  if (report.risk !== undefined)
+    repeat.risk = report.risk;
+  admit2(adding, input, "repeat", repeat);
+  if (row.reopened > reopened)
+    return { input, kind: "finding", lines: ["repeat"], id: row.id, status: row.status, note: "reopened" };
+  const flip = numbered(adding, {
+    kind: "flip",
+    id: row.id,
+    seat: report.seat,
+    reason: "no change in the anchor and no new evidence"
+  });
+  admit2(adding, input, "flip", flip);
+  return {
+    input,
+    kind: "finding",
+    lines: ["repeat", "flip"],
+    id: row.id,
+    status: row.status,
+    note: "repeat of a terminal row: not shown to the author"
+  };
+}
+function addFinding(adding, input, item) {
+  const report = item;
+  const validate = guards().report;
+  if (!validate(report))
+    throw new Error(`input ${input} (finding): ${detail(validate.errors)}`);
+  const open = openRound(adding, input, "finding");
+  const anchor = anchorOf(report, adding.options.snapshot);
+  const print = fingerprint(report.category, report.file, anchor.symbol, report.cause_key);
+  const known = adding.state.rows.find((row2) => row2.fingerprint === print);
+  if (known !== undefined)
+    return knownRow(adding, input, known, report, anchor);
+  const theme = themeOf(report.category, report.file, anchor.symbol);
+  const candidates = adding.state.rows.filter((row2) => row2.theme === theme).map((row2) => row2.id);
+  const id = `F${adding.state.rows.length + 1}`;
+  const line = numbered(adding, {
+    kind: "finding",
+    id,
+    fingerprint: print,
+    theme,
+    anchor,
+    severity: report.severity,
+    category: report.category,
+    origin: report.origin,
+    seat: report.seat,
+    first_seen_head: open.head,
+    first_seen_scope: open.scope,
+    first_seen_round: open.round,
+    cause_key: report.cause_key,
+    text: report.text,
+    in_scope: open.mode === "full" || (report.in_scope ?? true)
+  });
+  if (report.suggested_fix !== undefined)
+    line.suggested_fix = report.suggested_fix;
+  if (report.risk !== undefined)
+    line.risk = report.risk;
+  if (report.rule !== undefined)
+    line.rule = report.rule;
+  if (candidates.length > 0)
+    line.candidates = candidates;
+  if (report.status !== undefined)
+    line.status = report.status;
+  if (report.disposition !== undefined)
+    line.disposition = report.disposition;
+  admit2(adding, input, "finding", line);
+  const outcome = { input, kind: "finding", lines: ["finding"], id };
+  const row = adding.state.rows.at(-1);
+  if (row !== undefined)
+    outcome.status = row.status;
+  if (candidates.length > 0)
+    outcome.candidates = candidates;
+  return outcome;
+}
+function nextMode(state) {
+  if (state.round === 0)
+    return "full";
+  return state.round < roundCap(state) || state.council === null ? "closure" : "bounded";
+}
+function addRoundOpen(adding, input, item) {
+  const given = item;
+  const validate = guards().roundOpen;
+  if (!validate(given))
+    throw new Error(`input ${input} (round-open): ${detail(validate.errors)}`);
+  const mode = given.mode ?? nextMode(adding.state);
+  const cap = given.max_rounds ?? adding.options.maxRounds;
+  const line = numbered(adding, {
+    kind: "round-open",
+    scope: adding.state.scope,
+    round: mode === "import" ? 0 : adding.state.round + 1,
+    mode,
+    head: given.head
+  });
+  if (mode === "full" && cap !== undefined)
+    line.max_rounds = cap;
+  admit2(adding, input, "round-open", line);
+  return { input, kind: "round-open", lines: ["round-open"] };
+}
+function closeAnchors(adding) {
+  const snapshot = adding.options.snapshot;
+  if (snapshot === undefined)
+    return [];
+  const anchors = [];
+  for (const row of adding.state.rows) {
+    const text5 = snapshotText(snapshot, row.anchor.file);
+    const blob = text5 === null ? null : blobOf(row.anchor.file, text5, row.anchor.symbol);
+    if (blob !== null)
+      anchors.push({ id: row.id, blob });
+  }
+  return anchors;
+}
+function addRoundClose(adding, input, item) {
+  const given = item;
+  const validate = guards().roundClose;
+  if (!validate(given))
+    throw new Error(`input ${input} (round-close): ${detail(validate.errors)}`);
+  const anchors = given.anchors ?? closeAnchors(adding);
+  const line = numbered(adding, { kind: "round-close" });
+  if (anchors.length > 0)
+    line.anchors = anchors;
+  admit2(adding, input, "round-close", line);
+  return { input, kind: "round-close", lines: ["round-close"] };
+}
+var COMPUTED = new Set(["seat", "repeat", "flip"]);
+function addOne(adding, input, item) {
+  if (item.kind === "finding")
+    return addFinding(adding, input, item);
+  if (item.kind === "round-open")
+    return addRoundOpen(adding, input, item);
+  if (item.kind === "round-close")
+    return addRoundClose(adding, input, item);
+  if (COMPUTED.has(item.kind))
+    throw new Error(`input ${input} (${item.kind}): the tool writes this line from a finding report`);
+  const candidate = item.kind === "scope-open" ? numbered(adding, { ...item, scope: adding.state.scope + 1 }) : numbered(adding, { ...item });
+  const line = admit2(adding, input, item.kind, candidate);
+  const outcome = { input, kind: item.kind, lines: [line.kind] };
+  if ("id" in line)
+    outcome.id = line.id;
+  return outcome;
+}
+function parseInput(text5) {
+  const value = JSON.parse(text5);
+  const list3 = Array.isArray(value) ? value : [value];
+  const validate = guards().item;
+  return list3.map((entry, index) => {
+    if (!validate(entry))
+      throw new Error(`input ${index + 1}: an object with a kind is expected`);
+    if ("v" in entry || "seq" in entry)
+      throw new Error(`input ${index + 1}: the tool numbers the lines`);
+    return entry;
+  });
+}
+function addEvents(existing, items2, options) {
+  const state = fold(existing, options.policy);
+  if (state.problems.length > 0)
+    throw new Error(`the ledger has refused lines: ${state.problems.join("; ")}`);
+  const adding = { state, seq: existing.length, appended: [], options };
+  const outcomes = items2.map((item, index) => addOne(adding, index + 1, item));
+  return { appended: adding.appended, outcomes };
+}
+
 // src/lifecycle/publish-scan.ts
 import { spawnSync as spawnSync6 } from "child_process";
-import { existsSync as existsSync41, readFileSync as readFileSync37 } from "fs";
+import { existsSync as existsSync42, readFileSync as readFileSync38 } from "fs";
 import { userInfo as userInfo2 } from "os";
-import { dirname as dirname24, isAbsolute as isAbsolute16, join as join50, resolve as resolve18 } from "path";
+import { dirname as dirname24, isAbsolute as isAbsolute17, join as join51, resolve as resolve18 } from "path";
 var INSTRUCTION_WORDS = 8;
 function defaultMarkersPath(env = process.env) {
-  return env.AK_PUBLISH_MARKERS ?? join50(userInfo2().homedir, ".agent-kit", "publish-markers");
+  return env.AK_PUBLISH_MARKERS ?? join51(userInfo2().homedir, ".agent-kit", "publish-markers");
 }
 var words2 = (text5) => text5.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 function wordRuns(text5) {
@@ -45723,10 +47377,10 @@ function matchable(text5, commit, allow) {
 `);
 }
 function loadMarkers(path) {
-  if (!existsSync41(path))
+  if (!existsSync42(path))
     return;
   const markers = { owners: [], markers: [], instructions: new Map, allow: [] };
-  for (const [i, raw] of readFileSync37(path, "utf8").split(`
+  for (const [i, raw] of readFileSync38(path, "utf8").split(`
 `).entries()) {
     const line = raw.trim();
     if (line === "" || line.startsWith("#"))
@@ -45745,8 +47399,8 @@ function loadMarkers(path) {
         throw new Error(`line ${i + 1}: allow text has no words`);
       markers.allow.push(words2(value).join(" "));
     } else if (kind === "instructions") {
-      const home = value === "~" || value.startsWith("~/") ? join50(userInfo2().homedir, value.slice(1)) : value;
-      const text5 = readFileSync37(isAbsolute16(home) ? home : resolve18(dirname24(path), home), "utf8");
+      const home = value === "~" || value.startsWith("~/") ? join51(userInfo2().homedir, value.slice(1)) : value;
+      const text5 = readFileSync38(isAbsolute17(home) ? home : resolve18(dirname24(path), home), "utf8");
       for (const run2 of wordRuns(text5))
         if (!markers.instructions.has(run2))
           markers.instructions.set(run2, value);
@@ -45822,7 +47476,7 @@ function runPublishScan(a) {
     texts.push({ source: "title", text: a.title });
   if (a.bodyFile !== undefined) {
     try {
-      texts.push({ source: "body", text: readFileSync37(resolve18(a.project, a.bodyFile), "utf8") });
+      texts.push({ source: "body", text: readFileSync38(resolve18(a.project, a.bodyFile), "utf8") });
     } catch (e2) {
       a.io.err(`${sub}: cannot read --body-file: ${e2 instanceof Error ? e2.message : String(e2)}`);
       return 1;
@@ -45849,7 +47503,7 @@ function runPublishScan(a) {
 
 // src/lifecycle/unattended.ts
 import { spawnSync as spawnSync7 } from "child_process";
-import { createHash as createHash15 } from "crypto";
+import { createHash as createHash16 } from "crypto";
 var POLICY_ENV = "AK_LIFECYCLE_POLICY";
 var SUPERVISOR_ENV = "AK_LIFECYCLE_SUPERVISOR";
 var SUPERVISOR_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -45885,7 +47539,7 @@ var parseJson3 = (source) => {
   }
   return isJson(value) ? value : undefined;
 };
-var sha256Digest = (bytes) => `sha256:${createHash15("sha256").update(bytes).digest("hex")}`;
+var sha256Digest = (bytes) => `sha256:${createHash16("sha256").update(bytes).digest("hex")}`;
 var exec = (cmd, args, cwd, env) => {
   const r = spawnSync7(cmd, args, { cwd, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return { code: r.status ?? 1, out: r.stdout ?? "" };
@@ -46048,21 +47702,21 @@ function bodyCarriesDisclosure(body, supervisor) {
 
 // src/lifecycle/gate-lanes.ts
 import { spawnSync as spawnSync8 } from "child_process";
-import { createHash as createHash16, randomBytes as randomBytes4 } from "crypto";
+import { createHash as createHash17, randomBytes as randomBytes4 } from "crypto";
 import {
   chmodSync as chmodSync4,
-  existsSync as existsSync42,
+  existsSync as existsSync43,
   linkSync as linkSync3,
   mkdirSync as mkdirSync27,
   readdirSync as readdirSync13,
-  readFileSync as readFileSync38,
+  readFileSync as readFileSync39,
   renameSync as renameSync7,
   rmSync as rmSync15,
-  statSync as statSync19,
+  statSync as statSync20,
   writeFileSync as writeFileSync18
 } from "fs";
 import { hostname } from "os";
-import { join as join51 } from "path";
+import { join as join52 } from "path";
 var DEFAULT_POLL_MS = 250;
 var UNPARSEABLE_GRACE_MS2 = 30000;
 var DEFAULT_LANES_WAIT_MINUTES = 30;
@@ -46070,7 +47724,7 @@ var LANE_HOLDER_ENV = "AK_GATE_LANE_HOLDER";
 var PUBLICATION_REMOTE = "origin";
 var DEFAULT_UNPUBLISHED_MAX_AGE_MINUTES = 30;
 function sha(text5) {
-  return createHash16("sha256").update(text5).digest("hex");
+  return createHash17("sha256").update(text5).digest("hex");
 }
 function laneKey(identity3) {
   const slug = identity3.branch.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
@@ -46161,26 +47815,26 @@ function isWaiter(value) {
 }
 function readHolder(path) {
   try {
-    const parsed = JSON.parse(readFileSync38(path, "utf8"));
-    return isHolder(parsed) ? { value: parsed, mtimeMs: statSync19(path).mtimeMs } : null;
+    const parsed = JSON.parse(readFileSync39(path, "utf8"));
+    return isHolder(parsed) ? { value: parsed, mtimeMs: statSync20(path).mtimeMs } : null;
   } catch {
     return null;
   }
 }
 function listHolders(dir) {
-  if (!existsSync42(dir))
+  if (!existsSync43(dir))
     return [];
   return readdirSync13(dir).filter((name) => name.endsWith(".json")).flatMap((name) => {
-    const read2 = readHolder(join51(dir, name));
+    const read2 = readHolder(join52(dir, name));
     return read2 === null ? [] : [read2.value];
   });
 }
 function listWaiters(dir) {
-  if (!existsSync42(dir))
+  if (!existsSync43(dir))
     return [];
   return readdirSync13(dir).filter((name) => name.endsWith(".json")).flatMap((name) => {
     try {
-      const parsed = JSON.parse(readFileSync38(join51(dir, name), "utf8"));
+      const parsed = JSON.parse(readFileSync39(join52(dir, name), "utf8"));
       return isWaiter(parsed) ? [parsed] : [];
     } catch {
       return [];
@@ -46237,25 +47891,25 @@ function claim3(path, record, host) {
   }
 }
 function claimMutex(dir, record) {
-  const path = join51(dir, "claim.lock.json");
+  const path = join52(dir, "claim.lock.json");
   if (!claim3(path, record, record.host))
     return null;
   return () => rmSync15(path, { force: true });
 }
 function holdersDir(dir) {
-  return join51(dir, "holders");
+  return join52(dir, "holders");
 }
 function waitersDir(dir) {
-  return join51(dir, "waiters");
+  return join52(dir, "waiters");
 }
 function pruneStaleHolders(dir, host) {
   const holders = holdersDir(dir);
-  if (!existsSync42(holders))
+  if (!existsSync43(holders))
     return;
   for (const name of readdirSync13(holders)) {
     if (!name.endsWith(".json"))
       continue;
-    const path = join51(holders, name);
+    const path = join52(holders, name);
     const seen = readHolder(path);
     if (seen === null || seen.value.host !== host || alive2(seen.value.pid))
       continue;
@@ -46317,7 +47971,7 @@ function acquireLane(dir, identity3, options = {}) {
   const timeoutMs = options.timeoutMs ?? 0;
   const started = now();
   const key = laneKey(identity3);
-  const holderPath = join51(holdersDir(dir), `${key}.json`);
+  const holderPath = join52(holdersDir(dir), `${key}.json`);
   const already = reenteredHolder(holderPath, key, options.inherited ?? process.env[LANE_HOLDER_ENV], host);
   if (already !== undefined)
     return { ok: true, holder: already, waited_ms: 0, release: () => {
@@ -46325,7 +47979,7 @@ function acquireLane(dir, identity3, options = {}) {
     } };
   mkdirSync27(holdersDir(dir), { recursive: true });
   mkdirSync27(waitersDir(dir), { recursive: true });
-  const waiterPath = join51(waitersDir(dir), `${key}-${pid}.json`);
+  const waiterPath = join52(waitersDir(dir), `${key}-${pid}.json`);
   let registered = false;
   const registerWaiter = (at) => {
     if (registered)
@@ -46398,7 +48052,7 @@ function acquireLane(dir, identity3, options = {}) {
   }
 }
 function releaseLane(dir, identity3, options = {}) {
-  const path = join51(holdersDir(dir), `${laneKey(identity3)}.json`);
+  const path = join52(holdersDir(dir), `${laneKey(identity3)}.json`);
   const current = readHolder(path);
   if (current === null)
     return { ok: false, reason: `lane ${identity3.lane} (${identity3.branch}) holds no gate lock` };
@@ -52099,7 +53753,7 @@ function git4(cwd, args, extra, input) {
   let pinned = sessionGit;
   if (pinned === undefined) {
     try {
-      pinned = resolveTrustedGit(existsSync43(join52(cwd, ".git")) ? cwd : workTreeHoldingGit(cwd));
+      pinned = resolveTrustedGit(existsSync44(join53(cwd, ".git")) ? cwd : workTreeHoldingGit(cwd));
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
       return { code: -1, stdout: new Uint8Array, text: "", stderr: `cannot run git in ${cwd}: ${message}` };
@@ -52150,7 +53804,7 @@ function gitignoresExcludedByCommittedRules(list3, extras) {
   const committed2 = nulPaths(tracked.stdout).filter((path) => basename24(path) === ".gitignore");
   if (committed2.length === 0)
     return dropped;
-  const scratch = mkdtempSync4(join52(tmpdir3(), "ak-cgi-"));
+  const scratch = mkdtempSync4(join53(tmpdir3(), "ak-cgi-"));
   try {
     if (git4(scratch, ["init", "-q", "-b", "main"]).code !== 0)
       return dropped;
@@ -52158,7 +53812,7 @@ function gitignoresExcludedByCommittedRules(list3, extras) {
       const shown2 = list3(["show", `HEAD:${rel}`]);
       if (shown2.code !== 0)
         continue;
-      const dest = join52(scratch, rel);
+      const dest = join53(scratch, rel);
       mkdirSync28(dirname25(dest), { recursive: true });
       writeFileSync19(dest, shown2.stdout);
     }
@@ -52229,13 +53883,13 @@ function snapshotWithPinnedGit(project, workTree, env, isolate, options) {
   const indexPath = gitMustPrint(workTree, isolate(["rev-parse", "--git-path", "index"]), env);
   if (indexPath.code !== 0 || indexPath.text === "")
     return indexPath.stderr === "" ? `cannot locate the index of ${project}` : `cannot locate the index of ${project}: ${indexPath.stderr}`;
-  const index = isAbsolute17(indexPath.text) ? indexPath.text : join52(workTree, indexPath.text);
-  const scratch = mkdtempSync4(join52(tmpdir3(), "ak-index-"));
-  const temp = join52(scratch, "index");
+  const index = isAbsolute18(indexPath.text) ? indexPath.text : join53(workTree, indexPath.text);
+  const scratch = mkdtempSync4(join53(tmpdir3(), "ak-index-"));
+  const temp = join53(scratch, "index");
   try {
-    if (existsSync43(index)) {
+    if (existsSync44(index)) {
       copyFileSync2(index, temp);
-      const { atime, mtime: mtime2 } = statSync20(index);
+      const { atime, mtime: mtime2 } = statSync21(index);
       utimesSync2(temp, atime, mtime2);
     }
     env.GIT_INDEX_FILE = temp;
@@ -52290,7 +53944,7 @@ function snapshotWithPinnedGit(project, workTree, env, isolate, options) {
           return `cannot diff ${project} against ${head.text}: ${diff.stderr}`;
       }
     }
-    let digest3 = createHash17("sha256").update(diff.stdout).digest("hex");
+    let digest3 = createHash18("sha256").update(diff.stdout).digest("hex");
     if (diff.stdout.length === 0) {
       const staged = raw(["ls-files", "-s", "-z"]);
       if (staged.code !== 0)
@@ -52302,7 +53956,7 @@ function snapshotWithPinnedGit(project, workTree, env, isolate, options) {
       const rows2 = new TextEncoder().encode([...settled.values()].map((row) => `${row}\x00`).join(""));
       const moved = unfilteredTrackedDirt(workTree, rows2);
       if (moved !== undefined)
-        digest3 = createHash17("sha256").update(diff.stdout).update(moved.digest).digest("hex");
+        digest3 = createHash18("sha256").update(diff.stdout).update(moved.digest).digest("hex");
     }
     const remote = git4(workTree, isolate(["config", "--get", "remote.origin.url"]), env);
     return {
@@ -52346,7 +54000,7 @@ function settleByteIdenticalPaths(project, workTree, raw, revision) {
   return settled;
 }
 function shipDirtPath(path) {
-  if (path === undefined || path === "" || isAbsolute17(path))
+  if (path === undefined || path === "" || isAbsolute18(path))
     return;
   if (path.split(/[/\\]/).includes(".."))
     return;
@@ -52395,8 +54049,8 @@ var GATE_ENTRY = false;
 function adapterIds() {
   if (BUNDLED_ADAPTER_IDS.length > 0)
     return BUNDLED_ADAPTER_IDS;
-  const at = join52(dirname25(fileURLToPath(import.meta.url)), "..", "..", "adapters");
-  const ids = existsSync43(at) ? readdirSync14(at, { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? [entry.name] : []) : [];
+  const at = join53(dirname25(fileURLToPath(import.meta.url)), "..", "..", "adapters");
+  const ids = existsSync44(at) ? readdirSync14(at, { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? [entry.name] : []) : [];
   if (ids.length === 0)
     throw new Error(`cannot read the adapter list: no adapter directory at ${at}, so a record that names an implementer cannot be judged`);
   return ids.toSorted();
@@ -52413,8 +54067,8 @@ function defaultEvidenceDir(project) {
   const common = gitMustPrint(project, ["rev-parse", "--git-common-dir"]);
   if (common.code !== 0 || common.text === "")
     throw new Error(`${project} is not a git checkout: ${common.stderr}`);
-  const dir = isAbsolute17(common.text) ? common.text : join52(project, common.text);
-  return join52(dir, "agent-kit", "evidence");
+  const dir = isAbsolute18(common.text) ? common.text : join53(project, common.text);
+  return join53(dir, "agent-kit", "evidence");
 }
 var safeRunId2 = (id) => id.replace(/[^A-Za-z0-9._:-]/g, "-").slice(0, 128);
 var atomicJson = (path, value) => {
@@ -52433,12 +54087,12 @@ var atomicBytes = (path, value) => {
 var hashHex = (hash) => /^sha256:([0-9a-f]{64})$/.exec(hash)?.[1];
 var artifactPath = (dir, run2, hash) => {
   const hex2 = hashHex(hash);
-  return hex2 === undefined ? undefined : join52(dir, safeRunId2(run2), "artifacts", hex2);
+  return hex2 === undefined ? undefined : join53(dir, safeRunId2(run2), "artifacts", hex2);
 };
 function storeArtifact(dir, run2, bytes) {
   const hash = sha256Digest(bytes);
   const path = artifactPath(dir, run2, hash);
-  if (!existsSync43(path) || sha256Digest(readFileSync39(path)) !== hash)
+  if (!existsSync44(path) || sha256Digest(readFileSync40(path)) !== hash)
     atomicBytes(path, bytes);
   return hash;
 }
@@ -52452,9 +54106,9 @@ function canonicalJson2(value) {
 }
 function storedReceipt(dir, run2, ref) {
   const path = artifactPath(dir, run2, ref.hash);
-  if (path === undefined || !existsSync43(path))
+  if (path === undefined || !existsSync44(path))
     return;
-  const bytes = readFileSync39(path);
+  const bytes = readFileSync40(path);
   if (sha256Digest(bytes) !== ref.hash)
     return;
   try {
@@ -52471,13 +54125,13 @@ function storedFailure(dir, run2, ref, snapshot) {
   const receipt = storedReceipt(dir, run2, ref);
   return receipt !== undefined && receipt.status === "failed" && boundTo(receipt, snapshot);
 }
-var runRecordPath = (dir, run2) => join52(dir, "runs", safeRunId2(run2), "run.json");
-var branchPointerPath = (dir, branch) => join52(dir, "branches", `${safeRunId2(branch)}-${createHash17("sha256").update(branch).digest("hex").slice(0, 12)}.json`);
+var runRecordPath = (dir, run2) => join53(dir, "runs", safeRunId2(run2), "run.json");
+var branchPointerPath = (dir, branch) => join53(dir, "branches", `${safeRunId2(branch)}-${createHash18("sha256").update(branch).digest("hex").slice(0, 12)}.json`);
 function readObject3(path) {
-  if (!existsSync43(path))
+  if (!existsSync44(path))
     return;
   try {
-    const value = JSON.parse(readFileSync39(path, "utf8"));
+    const value = JSON.parse(readFileSync40(path, "utf8"));
     return value !== null && typeof value === "object" && !Array.isArray(value) ? value : undefined;
   } catch {
     return;
@@ -52505,15 +54159,15 @@ function readRunRecord(dir, run2) {
 }
 function inside2(child, parent) {
   const rel = relative13(parent, child);
-  return rel === "" || !rel.startsWith("..") && !isAbsolute17(rel);
+  return rel === "" || !rel.startsWith("..") && !isAbsolute18(rel);
 }
 function bindingLedgerDir() {
-  return join52(userInfo3().homedir, ".agent-kit", "firstmate", "bindings");
+  return join53(userInfo3().homedir, ".agent-kit", "firstmate", "bindings");
 }
 function realExisting(path) {
   const at = resolve19(path);
   try {
-    return existsSync43(at) ? realpathSync17(at) : at;
+    return existsSync44(at) ? realpathSync18(at) : at;
   } catch {
     return at;
   }
@@ -52548,7 +54202,7 @@ function charterContentHash(charter) {
   return artifactHash(copy);
 }
 function loadRunnerBinding(path, runId, project) {
-  if (!existsSync43(path))
+  if (!existsSync44(path))
     return;
   if (workerWritable(path, project))
     return;
@@ -52557,7 +54211,7 @@ function loadRunnerBinding(path, runId, project) {
     return;
   let charterPath;
   try {
-    charterPath = realpathSync17(raw.charter_path);
+    charterPath = realpathSync18(raw.charter_path);
   } catch {
     return;
   }
@@ -52599,7 +54253,7 @@ function loadRunnerBinding(path, runId, project) {
   return binding;
 }
 function loadProtectedParentRun(runId, evidenceDir, project) {
-  return loadRunnerBinding(join52(dirname25(evidenceDir), `${runId}.json`), runId, project);
+  return loadRunnerBinding(join53(dirname25(evidenceDir), `${runId}.json`), runId, project);
 }
 function validatedBoundParent(run2, evidenceDir, project) {
   if (run2?.binding_run_id === undefined || run2.binding_evidence_location === undefined)
@@ -52617,12 +54271,12 @@ function validatedBoundParent(run2, evidenceDir, project) {
 }
 function runnerOwnedEvidence(evidenceDir) {
   const stateDir = dirname25(evidenceDir);
-  if (!existsSync43(stateDir))
+  if (!existsSync44(stateDir))
     return false;
   for (const name of readdirSync14(stateDir)) {
     if (!name.endsWith(".json"))
       continue;
-    const raw = readObject3(join52(stateDir, name));
+    const raw = readObject3(join53(stateDir, name));
     if (raw !== undefined && nonempty2(raw.id) && nonempty2(raw.charter_path))
       return true;
   }
@@ -52635,22 +54289,22 @@ function registeredFirstmateBinding(bindingPath, ledgerDir, project) {
     return { ok: false, reason: `${bindingPath} is not a Firstmate binding` };
   if (workerWritable(resolve19(bindingPath), project))
     return { ok: false, reason: `binding ${bindingPath} is in a worker-writable location` };
-  const entry = join52(ledgerDir, `${binding.run_id}.json`);
-  if (!existsSync43(entry))
+  const entry = join53(ledgerDir, `${binding.run_id}.json`);
+  if (!existsSync44(entry))
     return {
       ok: false,
       reason: `${bindingPath} names run ${binding.run_id}, which ak firstmate bind never registered`
     };
   let parsed;
   try {
-    parsed = JSON.parse(readFileSync39(entry, "utf8"));
+    parsed = JSON.parse(readFileSync40(entry, "utf8"));
   } catch {
     return { ok: false, reason: `ledger record ${entry} is unreadable` };
   }
   if (!asJsonObject(parsed))
     return { ok: false, reason: `ledger record ${entry} is unreadable` };
-  const at = realpathSync17(bindingPath);
-  const sha2 = sha256Digest(readFileSync39(bindingPath));
+  const at = realpathSync18(bindingPath);
+  const sha2 = sha256Digest(readFileSync40(bindingPath));
   const namedPath = nonempty2(parsed.binding_path) ? parsed.binding_path : "unknown";
   const namedSha = nonempty2(parsed.binding_sha256) ? parsed.binding_sha256 : "unknown";
   if (parsed.binding_path !== at)
@@ -52678,8 +54332,8 @@ function parseTicketBytes(bytes, hash) {
 }
 function creationTicketForRun(dir, run2) {
   const namedPath = artifactPath(dir, run2.run_id, run2.ticket.hash);
-  if (namedPath !== undefined && existsSync43(namedPath))
-    return parseTicketBytes(readFileSync39(namedPath), run2.ticket.hash);
+  if (namedPath !== undefined && existsSync44(namedPath))
+    return parseTicketBytes(readFileSync40(namedPath), run2.ticket.hash);
   return;
 }
 function classifyFromParent(run2, record, parent, ticket) {
@@ -52701,7 +54355,7 @@ function classifyOpenedRun(run2, ticket, evidenceDir, project) {
   const record = asJsonObject(run2) ? run2 : undefined;
   if (record === undefined)
     return { kind: "incomplete", reason: `run ${run2.run_id} is not a JSON object` };
-  const own = loadRunnerBinding(join52(dirname25(evidenceDir), `${run2.run_id}.json`), run2.run_id, project);
+  const own = loadRunnerBinding(join53(dirname25(evidenceDir), `${run2.run_id}.json`), run2.run_id, project);
   if (own !== undefined)
     return classifyFromParent(run2, record, own, ticket);
   if (run2.binding_run_id !== undefined) {
@@ -52730,17 +54384,17 @@ function openedBehaviorBinding(run2, dir, project) {
   return classified.kind === "bound" && classified.binding.mode === "on" ? classified.binding : undefined;
 }
 function hasProtectedBehaviorSource(run2, dir, project) {
-  return loadRunnerBinding(join52(dirname25(dir), `${run2.run_id}.json`), run2.run_id, project) !== undefined || validatedBoundParent(run2, dir, project);
+  return loadRunnerBinding(join53(dirname25(dir), `${run2.run_id}.json`), run2.run_id, project) !== undefined || validatedBoundParent(run2, dir, project);
 }
 function callerProject(path) {
   try {
-    const parsed = JSON.parse(readFileSync39(path, "utf8"));
+    const parsed = JSON.parse(readFileSync40(path, "utf8"));
     if (!asJsonObject(parsed))
       return { ok: false, reason: `project record ${path} is not an object` };
     return { ok: true, doc: parsed, hash: projectHashOf(parsed) };
   } catch (cause) {
-    const detail = cause instanceof Error ? cause.message : String(cause);
-    return { ok: false, reason: `cannot read project record ${path}: ${detail}` };
+    const detail2 = cause instanceof Error ? cause.message : String(cause);
+    return { ok: false, reason: `cannot read project record ${path}: ${detail2}` };
   }
 }
 function resolveAuthoritativeProject(worktree, ticket, registry, bindingProjectId) {
@@ -52780,8 +54434,8 @@ function resolveAuthoritativeProject(worktree, ticket, registry, bindingProjectI
 }
 function importPhaseRecords(dir, run2, now) {
   const from = safeRunId2(run2.branch);
-  const runs = join52(dir, "runs");
-  const since = (existsSync43(runs) ? readdirSync14(runs) : []).flatMap((name) => readRunRecord(dir, name) ?? []).filter((other) => other.branch === run2.branch && other.run_id !== run2.run_id).map((other) => other.opened_at).toSorted().at(-1) ?? "";
+  const runs = join53(dir, "runs");
+  const since = (existsSync44(runs) ? readdirSync14(runs) : []).flatMap((name) => readRunRecord(dir, name) ?? []).filter((other) => other.branch === run2.branch && other.run_id !== run2.run_id).map((other) => other.opened_at).toSorted().at(-1) ?? "";
   for (const gate of PHASE_GATES) {
     for (const record of readRecords(dir, from, gate)) {
       if (record.snapshot.revision !== run2.base || record.imported_from !== undefined || record.recorded_at <= since)
@@ -52791,15 +54445,15 @@ function importPhaseRecords(dir, run2, now) {
         continue;
       for (const entry of commands) {
         const stored2 = artifactPath(dir, from, entry.output);
-        if (stored2 !== undefined && existsSync43(stored2))
-          storeArtifact(dir, run2.run_id, readFileSync39(stored2));
+        if (stored2 !== undefined && existsSync44(stored2))
+          storeArtifact(dir, run2.run_id, readFileSync40(stored2));
       }
       const copy = {
         ...record,
         commands,
         run_id: run2.run_id,
         recorded_at: now,
-        imported_from: { run: from, sha256: sha256Digest(readFileSync39(recordPath(dir, from, record))) }
+        imported_from: { run: from, sha256: sha256Digest(readFileSync40(recordPath(dir, from, record))) }
       };
       atomicJson(recordPath(dir, run2.run_id, copy), copy);
     }
@@ -52820,7 +54474,7 @@ function openRun(a) {
     };
   let ticket;
   try {
-    ticket = JSON.parse(readFileSync39(a.ticket, "utf8"));
+    ticket = JSON.parse(readFileSync40(a.ticket, "utf8"));
   } catch (e2) {
     return { ok: false, reason: `cannot read ticket ${a.ticket}: ${e2.message}` };
   }
@@ -52886,7 +54540,7 @@ function openRun(a) {
   const canonical = new TextEncoder().encode(canonicalJson2(Object.fromEntries(Object.entries(ticketDoc).filter(([key]) => key !== "approvals"))));
   const ticketHash = sha256Digest(canonical);
   const nonce = randomBytes5(16).toString("hex");
-  const suffix = createHash17("sha256").update(JSON.stringify([id, ticketHash, head.text, openedAt, nonce])).digest("hex").slice(0, 12);
+  const suffix = createHash18("sha256").update(JSON.stringify([id, ticketHash, head.text, openedAt, nonce])).digest("hex").slice(0, 12);
   const branchId = safeRunId2(branch.text).replace(/^[^A-Za-z0-9]+/, "").slice(0, 128 - suffix.length - 1);
   const runId = branchId === "" ? suffix : `${branchId}-${suffix}`;
   const run2 = {
@@ -52931,8 +54585,8 @@ function openRun(a) {
   return { ok: true, run: run2 };
 }
 function boundRun(dir, bindingRunId) {
-  const runs = join52(dir, "runs");
-  if (!existsSync43(runs))
+  const runs = join53(dir, "runs");
+  if (!existsSync44(runs))
     return;
   return readdirSync14(runs).flatMap((name) => readRunRecord(dir, name) ?? []).filter((run2) => run2.binding_run_id === bindingRunId).toSorted((x, y) => y.opened_at.localeCompare(x.opened_at))[0]?.run_id;
 }
@@ -52944,7 +54598,7 @@ function closeRun(dir, run2, closedAt) {
 }
 function pointerRun(dir, branch) {
   const path = branchPointerPath(dir, branch);
-  if (!existsSync43(path))
+  if (!existsSync44(path))
     return {};
   const pointer = readObject3(path);
   if (pointer === undefined || typeof pointer.run_id !== "string" || pointer.run_id === "") {
@@ -53026,7 +54680,7 @@ function recordGate(a) {
     let bytes;
     let receipt;
     try {
-      bytes = readFileSync39(receiptPath);
+      bytes = readFileSync40(receiptPath);
       const parsed = JSON.parse(new TextDecoder().decode(bytes));
       if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
         throw new Error("receipt is not an object");
@@ -53053,7 +54707,7 @@ function recordGate(a) {
       if (entry === undefined || !nonempty2(entry.path) || !nonempty2(entry.digest)) {
         return { ok: false, reason: `receipt ${receiptPath} has a malformed artifact entry` };
       }
-      const artifactBytes = [resolve19(dirname25(receiptPath), entry.path), resolve19(a.project, entry.path)].flatMap((candidate) => existsSync43(candidate) && statSync20(candidate).isFile() ? [readFileSync39(candidate)] : []).find((candidate) => sha256Digest(candidate) === entry.digest);
+      const artifactBytes = [resolve19(dirname25(receiptPath), entry.path), resolve19(a.project, entry.path)].flatMap((candidate) => existsSync44(candidate) && statSync21(candidate).isFile() ? [readFileSync40(candidate)] : []).find((candidate) => sha256Digest(candidate) === entry.digest);
       if (artifactBytes === undefined) {
         return {
           ok: false,
@@ -53088,7 +54742,7 @@ function recordGate(a) {
   if (retained.length > 0)
     record.retained = retained;
   const name = `${snapshot.revision}-${snapshot.diff_hash.replace(/^sha256:/, "").slice(0, 16)}.json`;
-  const path = join52(a.dir, safeRunId2(a.run), a.gate, name);
+  const path = join53(a.dir, safeRunId2(a.run), a.gate, name);
   const previous = readObject3(path);
   if (previous !== undefined && previous.run_id !== a.run)
     return refuse(`${a.gate} at this snapshot was recorded for run ${String(previous.run_id)}, not ${a.run}`);
@@ -53143,8 +54797,8 @@ function recordGate(a) {
   return evidence !== undefined && evidence.exit_status !== 0 ? { ok: true, path, record, skipped: skipped2, failed: true } : { ok: true, path, record, skipped: skipped2 };
 }
 function readRecords(dir, run2, gate) {
-  const at = join52(dir, safeRunId2(run2), gate);
-  if (!existsSync43(at))
+  const at = join53(dir, safeRunId2(run2), gate);
+  if (!existsSync44(at))
     return [];
   const out = [];
   for (const name of readdirSync14(at).sort()) {
@@ -53152,7 +54806,7 @@ function readRecords(dir, run2, gate) {
       continue;
     let r;
     try {
-      r = JSON.parse(readFileSync39(join52(at, name), "utf8"));
+      r = JSON.parse(readFileSync40(join53(at, name), "utf8"));
     } catch {
       continue;
     }
@@ -53166,7 +54820,7 @@ function readRecords(dir, run2, gate) {
   return out;
 }
 var isAncestor = (project, older, newer) => older === newer || git4(project, ["merge-base", "--is-ancestor", older, newer]).code === 0;
-var EMPTY_DIFF = `sha256:${createHash17("sha256").digest("hex")}`;
+var EMPTY_DIFF = `sha256:${createHash18("sha256").digest("hex")}`;
 var gitFailed = (r) => r.code === -1 || r.code >= 128;
 function forkPoint(project, head) {
   const branchRef = gitMustPrint(project, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
@@ -53238,7 +54892,7 @@ function verificationShapeReasons(value) {
 }
 function recordPath(dir, run2, record) {
   const name = `${record.snapshot.revision}-${record.snapshot.diff_hash.replace(/^sha256:/, "").slice(0, 16)}.json`;
-  return join52(dir, safeRunId2(run2), record.gate, name);
+  return join53(dir, safeRunId2(run2), record.gate, name);
 }
 function overlayFrozenChecks(live, frozen) {
   for (const check2 of frozen) {
@@ -53261,34 +54915,59 @@ function overlayFrozenChecks(live, frozen) {
     });
   }
 }
-function evidenceUnavailable(code, detail) {
+function evidenceUnavailable(code, detail2) {
   return {
     outcome: "unavailable",
-    reasons: [{ code, detail }],
+    reasons: [{ code, detail: detail2 }],
     refs: []
   };
+}
+function runnerReceiptAttestation(a, receipt) {
+  const seat2 = object3(receipt.verifier_seat);
+  const ref = object3(seat2?.attestation);
+  if (seat2?.isolation !== "runner-attested" || !nonempty2(ref?.hash) || !/^sha256:[a-f0-9]{64}$/.test(ref.hash))
+    return;
+  const path = resolve19(dirname25(a.dir), "attestations", `${ref.hash.slice(7)}.json`);
+  const attestation = readOutsideRepo(a.project, path, "structured verification attestation");
+  if (!attestation.ok || sha256Digest(attestation.bytes) !== ref.hash)
+    return;
+  const observed = object3(attestation.value);
+  if (observed?.schema !== "runner-verifier-attestation" || observed.id !== ref.id || observed.run_id !== a.run || observed.receipt_id !== receipt.id || observed.verifier_seat !== seat2.id || observed.implementer_seat !== seat2.implementer_seat)
+    return;
+  return { observed, digest: ref.hash, bytes: attestation.bytes };
 }
 function structuredReceiptPasses(a, run2, binding, check2, head, receipt) {
   const definition = check2.structured_command;
   if (definition === undefined || receipt.kind !== "command" || receipt.status !== "passed")
     return false;
-  const seat2 = object3(receipt.verifier_seat);
-  const ref = object3(seat2?.attestation);
-  if (seat2?.isolation !== "runner-attested" || !nonempty2(ref?.hash) || !/^sha256:[a-f0-9]{64}$/.test(ref.hash))
+  const attestation = runnerReceiptAttestation(a, receipt);
+  if (attestation === undefined)
     return false;
-  const path = resolve19(dirname25(a.dir), "attestations", `${ref.hash.slice(7)}.json`);
-  const attestation = readOutsideRepo(a.project, path, "structured verification attestation");
-  if (!attestation.ok || sha256Digest(attestation.bytes) !== ref.hash)
-    return false;
-  const observed = object3(attestation.value);
-  const report = object3(observed?.structured_result);
-  if (observed?.schema !== "runner-verifier-attestation" || observed.id !== ref.id || observed.run_id !== a.run || observed.receipt_id !== receipt.id || observed.check !== check2.id || observed.verifier_seat !== seat2.id || observed.implementer_seat !== seat2.implementer_seat || observed.output_digest !== receipt.output_digest || observed.exit_status !== 0 || observed.started_at !== object3(receipt.command)?.started_at || observed.finished_at !== receipt.created_at || object3(observed.environment)?.id !== object3(receipt.environment)?.id || canonicalJson2(observed.source_revision) !== canonicalJson2(head) || canonicalJson2(observed.argv) !== canonicalJson2(definition.argv) || canonicalJson2(object3(receipt.command)?.argv) !== canonicalJson2(definition.argv) || canonicalJson2(receipt.supports) !== canonicalJson2(check2.supports) || observed.behavior_binding !== binding.binding_hash || observed.check_definition !== artifactHash(check2) || observed.baseline !== run2.base || report?.status !== "passed" || canonicalJson2(report.required) !== canonicalJson2(definition.required_results) || !nonempty2(report.digest))
+  const { observed } = attestation;
+  const report = object3(observed.structured_result);
+  if (observed.check !== check2.id || observed.output_digest !== receipt.output_digest || observed.exit_status !== 0 || observed.started_at !== object3(receipt.command)?.started_at || observed.finished_at !== receipt.created_at || object3(observed.environment)?.id !== object3(receipt.environment)?.id || canonicalJson2(observed.source_revision) !== canonicalJson2(head) || canonicalJson2(observed.argv) !== canonicalJson2(definition.argv) || canonicalJson2(object3(receipt.command)?.argv) !== canonicalJson2(definition.argv) || canonicalJson2(receipt.supports) !== canonicalJson2(check2.supports) || observed.behavior_binding !== binding.binding_hash || observed.check_definition !== artifactHash(check2) || observed.baseline !== run2.base || report?.status !== "passed" || canonicalJson2(report.required) !== canonicalJson2(definition.required_results) || !nonempty2(report.digest))
     return false;
   const resultPath = artifactPath(a.dir, a.run, report.digest);
-  if (resultPath === undefined || !existsSync43(resultPath))
+  if (resultPath === undefined || !existsSync44(resultPath))
     return false;
-  const bytes = readFileSync39(resultPath);
-  return sha256Digest(bytes) === report.digest && structuredOutcome(bytes, 0, definition.required_results).status === "passed";
+  const bytes = readFileSync40(resultPath);
+  if (sha256Digest(bytes) !== report.digest || structuredOutcome(bytes, 0, definition.required_results).status !== "passed")
+    return false;
+  const pair = definition.regression;
+  if (pair === undefined)
+    return true;
+  const runtime = outsideRepo(a.project, definition.argv[0] ?? "", "regression runtime");
+  const baseline = object3(observed.regression_baseline);
+  if (!runtime.ok || baseline?.revision !== pair.baseline || pair.baseline === head.revision || !isAncestor(a.project, pair.baseline, head.revision) || baseline.exit_status !== 0 || object3(baseline.outcome)?.status !== "passed" || !nonempty2(baseline.report_digest) || !nonempty2(baseline.output_digest))
+    return false;
+  const artifacts = Array.isArray(receipt.artifacts) ? receipt.artifacts.map(object3) : [];
+  if (!artifacts.some((item) => item?.path === "baseline-result.json" && item.digest === baseline.report_digest) || !artifacts.some((item) => item?.path === "baseline-output.log" && item.digest === baseline.output_digest))
+    return false;
+  const baselinePath = artifactPath(a.dir, a.run, baseline.report_digest);
+  if (baselinePath === undefined || !existsSync44(baselinePath))
+    return false;
+  const baselineBytes = readFileSync40(baselinePath);
+  return sha256Digest(baselineBytes) === baseline.report_digest && structuredOutcome(baselineBytes, 0, definition.required_results, pair.reproduction).status === "passed";
 }
 function evaluateEvidence(a, head, notes) {
   const run2 = readRunRecord(a.dir, a.run);
@@ -53335,7 +55014,7 @@ function evaluateEvidence(a, head, notes) {
         surfaces.set(criterion, surface);
   }
   if (criteria.length === 0 || checks.size === 0) {
-    const detail = `ticket ${run2.ticket.id} has no acceptance criteria or named verification`;
+    const detail2 = `ticket ${run2.ticket.id} has no acceptance criteria or named verification`;
     const limit = run2.policy !== undefined && !declaresEvidence(ticket);
     const selfVerified = readRecords(a.dir, a.run, "verify").filter((record) => same(record.snapshot, head)).flatMap((record) => {
       const seat2 = record.implementer?.seat_id;
@@ -53344,11 +55023,11 @@ function evaluateEvidence(a, head, notes) {
       return buildSeats.has(seat2) ? [`verify was recorded by implementer seat ${seat2}`] : [];
     });
     if (limit)
-      notes.push(`note: coverage limit: ${detail}; under the unattended policy verify counts the recorded repository checks, each with its argv, exit status and output digest`);
+      notes.push(`note: coverage limit: ${detail2}; under the unattended policy verify counts the recorded repository checks, each with its argv, exit status and output digest`);
     return {
       outcome: !limit ? "unavailable" : selfVerified.length > 0 ? "refused" : "allowed",
-      reasons: !limit ? [{ code: "unavailable", detail }] : [
-        { code: "coverage-limit", detail },
+      reasons: !limit ? [{ code: "unavailable", detail: detail2 }] : [
+        { code: "coverage-limit", detail: detail2 },
         ...selfVerified.map((why) => ({
           code: "self-verification",
           detail: `${why}; an independent verifier seat is required`
@@ -53375,18 +55054,18 @@ function evaluateEvidence(a, head, notes) {
     }
   }
   const grantRecord = [
-    join52(a.dir, safeRunId2(a.run)),
-    ...run2.binding_run_id !== undefined && run2.binding_evidence_location !== undefined ? [join52(run2.binding_evidence_location, safeRunId2(run2.binding_run_id))] : []
-  ].flatMap((at) => ["bypass", "grants"].map((kind2) => join52(at, kind2))).flatMap((at) => existsSync43(at) ? readdirSync14(at).map((name) => join52(at, name)) : []).toSorted()[0];
+    join53(a.dir, safeRunId2(a.run)),
+    ...run2.binding_run_id !== undefined && run2.binding_evidence_location !== undefined ? [join53(run2.binding_evidence_location, safeRunId2(run2.binding_run_id))] : []
+  ].flatMap((at) => ["bypass", "grants"].map((kind2) => join53(at, kind2))).flatMap((at) => existsSync44(at) ? readdirSync14(at).map((name) => join53(at, name)) : []).toSorted()[0];
   if (refs.length === 0)
     reasons.push({ code: "missing", detail: "the current verify marker has no verification evidence references" });
   for (const ref of refs) {
     const path = artifactPath(a.dir, a.run, ref.hash);
-    if (path === undefined || !existsSync43(path)) {
+    if (path === undefined || !existsSync44(path)) {
       reasons.push({ code: "missing", detail: `receipt ${ref.id} is absent from the run store`, evidence: ref.id });
       continue;
     }
-    const bytes = readFileSync39(path);
+    const bytes = readFileSync40(path);
     if (sha256Digest(bytes) !== ref.hash) {
       reasons.push({
         code: "digest-mismatch",
@@ -53460,7 +55139,7 @@ function evaluateEvidence(a, head, notes) {
     const output = receipt.output_digest;
     if (output !== undefined) {
       const outputPath = artifactPath(a.dir, a.run, output);
-      if (outputPath === undefined || !existsSync43(outputPath) || sha256Digest(readFileSync39(outputPath)) !== output) {
+      if (outputPath === undefined || !existsSync44(outputPath) || sha256Digest(readFileSync40(outputPath)) !== output) {
         reasons.push({
           code: "output-missing",
           detail: `receipt ${ref.id} output ${output} is absent or changed`,
@@ -53528,7 +55207,7 @@ function evaluateEvidence(a, head, notes) {
       if (artifact === undefined || !nonempty2(artifact.digest))
         continue;
       const stored2 = artifactPath(a.dir, a.run, artifact.digest);
-      if (stored2 === undefined || !existsSync43(stored2) || sha256Digest(readFileSync39(stored2)) !== artifact.digest) {
+      if (stored2 === undefined || !existsSync44(stored2) || sha256Digest(readFileSync40(stored2)) !== artifact.digest) {
         reasons.push({
           code: "artifact-missing",
           detail: `receipt ${ref.id} artifact ${artifact.digest} is absent or changed`,
@@ -53592,7 +55271,7 @@ function evaluateEvidence(a, head, notes) {
       if (matches2.length === 0)
         reasons.push({
           code: "structured-obligation",
-          detail: `check ${check2.id} has no admitted structured result for ${check2.supports.join(", ")}`
+          detail: check2.structured_command?.regression === undefined ? `check ${check2.id} has no admitted structured result for ${check2.supports.join(", ")}` : `check ${check2.id} has no admitted paired regression witness for ${check2.supports.join(", ")}`
         });
     }
   }
@@ -53635,9 +55314,17 @@ function evaluateEvidence(a, head, notes) {
         id: check2.id,
         definition: artifactHash(check2),
         criteria: check2.supports,
-        required_results: check2.structured_command.required_results
+        required_results: check2.structured_command.required_results,
+        regression: check2.structured_command.regression
       }
-    ])
+    ]),
+    staleAttempts: readRecords(a.dir, a.run, "verify").flatMap((record) => {
+      if (same(head, record.snapshot) || (record.evidence?.length ?? 0) === 0)
+        return [];
+      return [
+        { revision: record.snapshot.revision, diff_hash: record.snapshot.diff_hash, receipts: record.evidence ?? [] }
+      ];
+    })
   };
   return { outcome: reasons.length === 0 ? "allowed" : "refused", reasons, refs, admitted, reviewerContext };
 }
@@ -53690,7 +55377,7 @@ function entryRefusals(a, gate, record) {
   const latest = new Map;
   for (const entry of entries) {
     const stored2 = artifactPath(a.dir, a.run, entry.output);
-    if (stored2 === undefined || !existsSync43(stored2) || sha256Digest(readFileSync39(stored2)) !== entry.output)
+    if (stored2 === undefined || !existsSync44(stored2) || sha256Digest(readFileSync40(stored2)) !== entry.output)
       out.push(`refused: gate ${gate} evidence output ${entry.output} is absent or changed`);
     if (!same(entry.snapshot, record.snapshot))
       out.push(`refused: gate ${gate} evidence command ${JSON.stringify(entry.argv)} ran at another snapshot`);
@@ -53704,17 +55391,39 @@ function entryRefusals(a, gate, record) {
       out.push(`refused: gate ${gate} failed evidence: ${JSON.stringify(entry.argv)} exited ${entry.exit_status}`);
   return out;
 }
-function exportReviewerEvidence(a, decision, directory, context = { criteria: [] }) {
+function exportReviewerEvidence(a, decision, directory, context = { criteria: [] }, ledgerPath) {
+  let reviewLedger2;
+  if (ledgerPath !== undefined) {
+    const placed = outsideRepo(a.project, ledgerPath, "review ledger");
+    if (!placed.ok)
+      throw new Error(placed.reason);
+    const ledger = readLedger(placed.real);
+    const bytes = readFileSync40(placed.real);
+    const state = fold(ledger.events, DEFAULT_POLICY);
+    if (ledger.torn > 0 || ledger.unterminated || sha256Digest(bytes) !== ledger.sha256 || state.problems.length > 0)
+      throw new Error("review ledger is incomplete, invalid or changed while being read");
+    if (state.open !== null || state.covered_head !== decision.head.revision || decision.head.diff_hash !== EMPTY_DIFF)
+      throw new Error("review ledger does not cover the exact clean candidate");
+    reviewLedger2 = {
+      sha256: ledger.sha256,
+      bytes,
+      closures: state.rows.flatMap((row) => {
+        const basis = row.closure_basis;
+        return basis?.head === decision.head.revision ? [{ finding: row.id, basis }] : [];
+      })
+    };
+  }
   writeReviewerEvidence(directory, {
     ...context,
     decision,
+    reviewLedger: reviewLedger2,
     entrypoint: process.argv[1],
     readArtifact: (hash) => {
       const path = artifactPath(a.dir, a.run, hash);
       if (path === undefined)
         return;
       try {
-        return readFileSync39(path);
+        return readFileSync40(path);
       } catch {
         return;
       }
@@ -53732,7 +55441,7 @@ function exportReviewerEvidence(a, decision, directory, context = { criteria: []
         return [
           {
             digest: artifact.digest,
-            kind: artifact.path === "result.json" ? "result" : nonempty2(artifact.kind) ? artifact.kind : "artifact",
+            kind: artifact.path === "baseline-result.json" ? "baseline-result" : artifact.path === "baseline-output.log" ? "baseline-log" : artifact.path === "result.json" ? "result" : nonempty2(artifact.kind) ? artifact.kind : "artifact",
             extension: nonempty2(artifact.path) ? /\.([a-z0-9]+)$/i.exec(artifact.path)?.[1]?.toLowerCase() : undefined
           }
         ];
@@ -53742,6 +55451,7 @@ function exportReviewerEvidence(a, decision, directory, context = { criteria: []
       const provenance = object3(receipt.verifier_seat)?.isolation;
       const disagreement = object3(receipt.exit_disagreement)?.output_reports;
       const exitStatus = receipt.exit_status;
+      const attestation = runnerReceiptAttestation(a, receipt);
       return {
         check: nonempty2(receipt.check) ? receipt.check : undefined,
         supports: strings5(receipt.supports) ?? [],
@@ -53750,15 +55460,16 @@ function exportReviewerEvidence(a, decision, directory, context = { criteria: []
         reason: nonempty2(receipt.reason) ? receipt.reason : nonempty2(disagreement) ? disagreement : undefined,
         provenance: nonempty2(provenance) ? provenance : "unspecified",
         subject,
-        artifacts
+        artifacts,
+        attestation
       };
     }
   });
 }
 function writeDecision(a, decision) {
-  const base2 = join52(a.dir, safeRunId2(a.run), "decisions", `${decision.decided_at}-ship`);
+  const base2 = join53(a.dir, safeRunId2(a.run), "decisions", `${decision.decided_at}-ship`);
   let path = `${base2}.json`;
-  for (let suffix = 1;existsSync43(path); suffix += 1)
+  for (let suffix = 1;existsSync44(path); suffix += 1)
     path = `${base2}-${suffix}.json`;
   atomicJson(path, decision);
   return path;
@@ -53767,9 +55478,9 @@ function ticketDeclaresEvidence(dir, run2, record) {
   if (record === undefined)
     return false;
   const path = artifactPath(dir, run2, record.ticket.hash);
-  if (path === undefined || !existsSync43(path))
+  if (path === undefined || !existsSync44(path))
     return true;
-  const bytes = readFileSync39(path);
+  const bytes = readFileSync40(path);
   if (sha256Digest(bytes) !== record.ticket.hash)
     return true;
   let ticket;
@@ -53848,12 +55559,12 @@ function checkGates(a) {
   if (!strengthened)
     return { ok: refusals.length === 0, head, refusals, notes: refusals.length === 0 ? notes : [] };
   const judged = evaluateEvidence(a, head, notes);
-  const phaseReasons = refusals.map((detail) => ({ code: "phase", detail }));
+  const phaseReasons = refusals.map((detail2) => ({ code: "phase", detail: detail2 }));
   for (const gate of policy === undefined ? PRE_SHIP_GATES : UNATTENDED_PRE_SHIP_GATES) {
     if (!a.gates.includes(gate)) {
-      const detail = `ship decision did not check required gate ${gate}`;
-      phaseReasons.push({ code: "phase", detail });
-      refusals.push(`refused: ${detail}`);
+      const detail2 = `ship decision did not check required gate ${gate}`;
+      phaseReasons.push({ code: "phase", detail: detail2 });
+      refusals.push(`refused: ${detail2}`);
     }
   }
   const outcome = phaseReasons.length > 0 ? "refused" : judged.outcome;
@@ -53902,21 +55613,21 @@ var BYPASS_GATE_PHASE = {
 };
 var BYPASS_MAX_HOURS = 12;
 function defaultBypassLedger() {
-  return join52(userInfo3().homedir, ".agent-kit", "bypass");
+  return join53(userInfo3().homedir, ".agent-kit", "bypass");
 }
 var realOr = (path) => {
   const at = resolve19(path);
-  if (existsSync43(at))
-    return realpathSync17(at);
-  return dirname25(at) === at ? at : join52(realOr(dirname25(at)), basename24(at));
+  if (existsSync44(at))
+    return realpathSync18(at);
+  return dirname25(at) === at ? at : join53(realOr(dirname25(at)), basename24(at));
 };
 var within = (path, dir) => {
   const rel = relative13(dir, path);
-  return rel === "" || !rel.startsWith("..") && !isAbsolute17(rel);
+  return rel === "" || !rel.startsWith("..") && !isAbsolute18(rel);
 };
 function firstmateHome(path) {
   for (let dir = path;; dir = dirname25(dir)) {
-    if (["data", "state", "projects"].every((sub) => existsSync43(join52(dir, sub))))
+    if (["data", "state", "projects"].every((sub) => existsSync44(join53(dir, sub))))
       return dir;
     if (dirname25(dir) === dir)
       return;
@@ -53933,16 +55644,16 @@ function repoOf2(project) {
     return { error: common.stderr };
   if (trees.code !== 0)
     return { error: trees.stderr };
-  const real = realOr(isAbsolute17(common.text) ? common.text : join52(project, common.text));
+  const real = realOr(isAbsolute18(common.text) ? common.text : join53(project, common.text));
   const worktrees = trees.text.split(`
 `).flatMap((line) => line.startsWith("worktree ") ? [realOr(line.slice(9))] : []);
   return { common: real, writable: [real, ...worktrees] };
 }
 function workTreeHoldingGit(start) {
-  let dir = existsSync43(start) ? realpathSync17(start) : resolve19(start);
+  let dir = existsSync44(start) ? realpathSync18(start) : resolve19(start);
   for (;; ) {
     try {
-      lstatSync8(join52(dir, ".git"));
+      lstatSync8(join53(dir, ".git"));
       return dir;
     } catch {
       const parent = dirname25(dir);
@@ -53961,13 +55672,13 @@ function placeGit(dir, args) {
 }
 var realNative = (path) => {
   const at = resolve19(path);
-  if (existsSync43(at))
-    return realpathSync17.native(at);
-  return dirname25(at) === at ? at : join52(realNative(dirname25(at)), basename24(at));
+  if (existsSync44(at))
+    return realpathSync18.native(at);
+  return dirname25(at) === at ? at : join53(realNative(dirname25(at)), basename24(at));
 };
 var containedIn = (path, dir) => {
   const rel = relative13(dir, path);
-  return rel === "" || rel !== ".." && !rel.startsWith(`..${sep9}`) && !isAbsolute17(rel);
+  return rel === "" || rel !== ".." && !rel.startsWith(`..${sep10}`) && !isAbsolute18(rel);
 };
 function checkoutPlaces(dir, gitDir) {
   const named = gitDir === undefined ? [] : [`--git-dir=${gitDir}`];
@@ -53978,7 +55689,7 @@ function checkoutPlaces(dir, gitDir) {
   const top = placeGit(dir, [...named, "rev-parse", "--show-toplevel"]);
   const worktrees = trees.split(`
 `).flatMap((line) => line.startsWith("worktree ") ? [line.slice(9)] : []);
-  const realCommon = realNative(isAbsolute17(common) ? common : join52(dir, common));
+  const realCommon = realNative(isAbsolute18(common) ? common : join53(dir, common));
   return {
     common: realCommon,
     top: top === undefined || top === "" ? undefined : realNative(top),
@@ -53993,7 +55704,7 @@ function supervisorWritable(project) {
   const real = realNative(project);
   const places = [...own.writable, real, ...tops(own)].map((path) => ({ path }));
   for (let dir = real;; dir = dirname25(dir)) {
-    const entry = join52(dir, ".git");
+    const entry = join53(dir, ".git");
     if (lstatSync8(entry, { throwIfNoEntry: false }) !== undefined) {
       const found = checkoutPlaces(dir, entry);
       if (found === undefined)
@@ -54016,10 +55727,10 @@ function outsideRepo(project, path, what) {
   } catch {
     return { ok: false, reason: `${what} ${path} cannot be read` };
   }
-  const held = writable.places.filter((place) => containedIn(real, place.path));
+  const held = writable.places.filter((place2) => containedIn(real, place2.path));
   if (held.length === 0)
     return { ok: true, real };
-  const enclosing = held.every((place) => place.enclosing !== undefined) ? held[0]?.enclosing : undefined;
+  const enclosing = held.every((place2) => place2.enclosing !== undefined) ? held[0]?.enclosing : undefined;
   return {
     ok: false,
     reason: enclosing === undefined ? `${what} ${path} is inside the repository; it must be outside the repository, where a worker cannot write it` : `${what} ${path} is inside ${enclosing}, a repository that encloses the project; it must be outside the repository and every repository that encloses it, where a worker cannot write it`
@@ -54031,7 +55742,7 @@ function readOutsideRepo(project, path, what) {
     return placed;
   let bytes;
   try {
-    bytes = readFileSync39(placed.real);
+    bytes = readFileSync40(placed.real);
   } catch {
     return { ok: false, reason: `${what} ${path} cannot be read` };
   }
@@ -54049,7 +55760,7 @@ function loadDeclaration(project, env = process.env) {
     return { state: "absent", reason: `${DECLARATION_ENV} is not set` };
   if (name === undefined)
     return { state: "invalid", reason: `${SUPERVISOR_ENV} is not set` };
-  if (!isAbsolute17(raw))
+  if (!isAbsolute18(raw))
     return { state: "invalid", reason: `${DECLARATION_ENV} must be an absolute path` };
   const read2 = readOutsideRepo(project, raw, DECLARATION_ENV);
   if (!read2.ok)
@@ -54060,7 +55771,7 @@ function loadDeclaration(project, env = process.env) {
   return { state: "valid", supervisor: name, path: read2.real, digest: sha256Digest(read2.bytes) };
 }
 var bypassWellFormed = (authority) => authority === undefined || authority?.mode === "bypass" || authority?.mode === "explicit";
-var bypassUsePath = (dir, run2, phase) => join52(dir, safeRunId2(run2), "bypass", `${phase.replace(":", "-")}.json`);
+var bypassUsePath = (dir, run2, phase) => join53(dir, safeRunId2(run2), "bypass", `${phase.replace(":", "-")}.json`);
 var endedGrants = (started) => strings5(started?.ended_grant_ids) ?? [];
 var heldGrants = (started) => [
   ...new Set([
@@ -54130,7 +55841,7 @@ function grantBypass(a) {
   const cwd = realOr(a.cwd);
   const home = firstmateHome(cwd);
   const cwdRepo = repoOf2(a.cwd);
-  if ("common" in cwdRepo && cwdRepo.common === repo.common || repo.writable.some((dir) => within(cwd, dir)) || home !== undefined && within(cwd, join52(home, "projects")))
+  if ("common" in cwdRepo && cwdRepo.common === repo.common || repo.writable.some((dir) => within(cwd, dir)) || home !== undefined && within(cwd, join53(home, "projects")))
     return no(`a bypass grant is the supervisor's to issue, and ${a.cwd} is a task checkout`);
   const worktree = realOr(a.worktree);
   if (!repo.writable.slice(1).includes(worktree))
@@ -54163,12 +55874,12 @@ ${created}`).slice(7, 19)}`.slice(0, 128),
   atomicBytes(out, new TextEncoder().encode(text5));
   const ledgered = {
     grant_id: grant2.grant_id,
-    grant_path: realpathSync17(out),
+    grant_path: realpathSync18(out),
     grant_sha256: sha256Digest(text5),
     issued: grant2.issued
   };
-  atomicJson(join52(a.ledger, `${grant2.grant_id}.json`), ledgered);
-  return { ok: true, grant: grant2, path: realpathSync17(out) };
+  atomicJson(join53(a.ledger, `${grant2.grant_id}.json`), ledgered);
+  return { ok: true, grant: grant2, path: realpathSync18(out) };
 }
 function checkBypass(a) {
   const no = refuse;
@@ -54181,7 +55892,7 @@ function checkBypass(a) {
     const fd = openSync5(path, "r");
     try {
       opened = fstatSync(fd);
-      bytes = readFileSync39(fd);
+      bytes = readFileSync40(fd);
     } finally {
       closeSync5(fd);
     }
@@ -54197,13 +55908,13 @@ function checkBypass(a) {
   if (g === undefined || g.schema !== "bypass-grant")
     return no(`bypass grant ${path} is not a bypass-grant record`);
   const id = String(g.grant_id);
-  const entry = readObject3(join52(a.ledger, `${safeRunId2(id)}.json`));
+  const entry = readObject3(join53(a.ledger, `${safeRunId2(id)}.json`));
   if (entry === undefined)
     return no(`bypass grant ${id} was never registered in ${a.ledger}`);
   const at = String(entry.grant_path);
   let registered;
   try {
-    registered = statSync20(at);
+    registered = statSync21(at);
   } catch {
     registered = undefined;
   }
@@ -54288,7 +55999,7 @@ var LIFECYCLE_USAGE = [
   "",
   "  ak lifecycle open --ticket <file> [--binding <file>] [--project-record <file>] [--dir <dir>] [--project <dir>]",
   "  ak lifecycle record --gate <gate> [--receipt <file> ...] [--retain-only] [--verdict <verdict>] [--class <class> --author-kind <kind> --host <id> [--seat-id <id>] | --author-kind <kind> --host <id> --seat-id <id>] [--bypass <file> --task <id>] [--run <id>] [--dir <dir>] [--project <dir>] [--lanes] [--pool <n>] [--timeout-minutes <n>]",
-  "  ak lifecycle check [--evidence] [--reviewer-evidence <new-dir>] [--gates <g,g>] [--run <id>] [--dir <dir>] [--project <dir>] [--json] [--lanes] [--pool <n>] [--timeout-minutes <n>]",
+  "  ak lifecycle check [--evidence] [--reviewer-evidence <new-dir>] [--reviewer-ledger <file>] [--gates <g,g>] [--run <id>] [--dir <dir>] [--project <dir>] [--json] [--lanes] [--pool <n>] [--timeout-minutes <n>]",
   "  ak lifecycle bypass grant --task <id> --by <who> --reason <why> --out <file> --project <dir> --worktree <dir> [--hours <n>]",
   "  ak lifecycle bypass check --grant <file> --task <id> [--phase <phase>] [--run <id>] [--project <dir>]",
   "  ak lifecycle publish-scan --repo <owner/name> [--visibility <v>] [--title <text>] [--body-file <file>] [--commits <range>] [--markers <file>] [--project <dir>]",
@@ -54380,6 +56091,7 @@ var FLAGS = {
   check: [
     "evidence",
     "reviewer-evidence",
+    "reviewer-ledger",
     "gates",
     "run",
     "dir",
@@ -54511,9 +56223,9 @@ function graftsRefusal(project) {
   const common = gitFinal(project, ["rev-parse", "--git-common-dir"]);
   if (common.code !== 0 || common.text === "")
     return "cannot locate info/grafts, so descent from the shipped revision cannot be read";
-  const grafts = join52(isAbsolute17(common.text) ? common.text : join52(project, common.text), "info", "grafts");
+  const grafts = join53(isAbsolute18(common.text) ? common.text : join53(project, common.text), "info", "grafts");
   try {
-    const info = statSync20(grafts, { throwIfNoEntry: false });
+    const info = statSync21(grafts, { throwIfNoEntry: false });
     if (info === undefined || info.isFile() && info.size === 0)
       return;
   } catch {
@@ -54552,8 +56264,8 @@ function shipUnattended(io, dir, run2, project, policy, cwd, flags) {
       return deny2(mismatch, true);
     const pre = checkGates({ dir, run: run2, gates: UNATTENDED_PRE_SHIP_GATES, project });
     if (!pre.ok) {
-      for (const refusal of pre.refusals)
-        io.err(`ak lifecycle record: ${refusal}`);
+      for (const refusal2 of pre.refusals)
+        io.err(`ak lifecycle record: ${refusal2}`);
       return 1;
     }
     const r = recordGate({
@@ -54593,7 +56305,7 @@ function shipUnattended(io, dir, run2, project, policy, cwd, flags) {
   const shipped = readRecords(dir, run2, "ship-preflight").toSorted((x, y) => x.recorded_at.localeCompare(y.recorded_at)).at(-1);
   if (opened?.closed_at === undefined || shipped === undefined || !(shipped.commands ?? []).some((c) => c.builtin === "supervisor"))
     return deny2(`run ${run2} was not closed by a ship-preflight record; record ship-preflight first`, false);
-  if (!isAbsolute17(attestationPath))
+  if (!isAbsolute18(attestationPath))
     return deny2(`attestation ${attestationPath} must be an absolute path`, false);
   const placed = readOutsideRepo(project, attestationPath, "attestation");
   if (!placed.ok)
@@ -54617,7 +56329,7 @@ function shipUnattended(io, dir, run2, project, policy, cwd, flags) {
     return deny2(`head ${head} does not descend from the shipped revision ${shippedRevision}`, true);
   let bodyBytes;
   try {
-    bodyBytes = readFileSync39(resolve19(cwd, flags.body ?? ""));
+    bodyBytes = readFileSync40(resolve19(cwd, flags.body ?? ""));
   } catch {
     return deny2(`the body file ${flags.body ?? ""} cannot be read`, false);
   }
@@ -54701,7 +56413,7 @@ function holdLane(io, sub, project, evidenceDir, lanesFlag, timeoutFlag, poolFla
     return { ok: false, code: 1 };
   }
   let announced = false;
-  const acquired = acquireLane(join52(evidenceDir, "gate-lanes"), identity3, {
+  const acquired = acquireLane(join53(evidenceDir, "gate-lanes"), identity3, {
     pool,
     timeoutMs,
     onWait: (reason2, waitedMs) => {
@@ -54827,7 +56539,7 @@ function main(argv, io, cwd = process.cwd(), bypassLedger, now = () => new Date)
     let identity3;
     try {
       const dirFlag = str4("dir");
-      dir2 = join52(dirFlag !== undefined ? resolve19(cwd, dirFlag) : defaultEvidenceDir(project), "gate-lanes");
+      dir2 = join53(dirFlag !== undefined ? resolve19(cwd, dirFlag) : defaultEvidenceDir(project), "gate-lanes");
       if (sub !== "lanes status")
         identity3 = laneIdentity(project, str4("lane"));
     } catch (error2) {
@@ -55264,8 +56976,8 @@ function main(argv, io, cwd = process.cwd(), bypassLedger, now = () => new Date)
       if (policy === undefined && gate === "ship-preflight" && ticketDeclaresEvidence(dir, run2, opened) && !validatedBoundParent(opened, dir, project)) {
         const pre = checkGates({ dir, run: run2, gates: PRE_SHIP_GATES, project, forkBound });
         if (!pre.ok) {
-          for (const refusal of pre.refusals)
-            io.err(`ak lifecycle record: ${refusal}`);
+          for (const refusal2 of pre.refusals)
+            io.err(`ak lifecycle record: ${refusal2}`);
           return 1;
         }
         for (const note2 of pre.notes)
@@ -55338,8 +57050,9 @@ function main(argv, io, cwd = process.cwd(), bypassLedger, now = () => new Date)
       }
       try {
         const destination = resolve19(cwd, reviewerDirectory);
-        exportReviewerEvidence(checks, result2.decision, destination, result2.reviewerContext);
-        io.err(`Reviewer report: ${join52(destination, "index.html")}`);
+        const ledger = str4("reviewer-ledger");
+        exportReviewerEvidence(checks, result2.decision, destination, result2.reviewerContext, ledger === undefined ? undefined : resolve19(cwd, ledger));
+        io.err(`Reviewer report: ${join53(destination, "index.html")}`);
       } catch (error2) {
         io.err(`ak lifecycle check: reviewer export failed: ${String(error2)}`);
         return 1;
@@ -55362,11 +57075,11 @@ function main(argv, io, cwd = process.cwd(), bypassLedger, now = () => new Date)
     held.release();
   }
 }
-var subdirectories = (at) => existsSync43(at) ? readdirSync14(at, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name) : [];
+var subdirectories = (at) => existsSync44(at) ? readdirSync14(at, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name) : [];
 function knownRuns(dir) {
   const reserved = new Set(["runs", "branches", "grant-runs"]);
   return [
-    ...new Set([...subdirectories(dir).filter((name) => !reserved.has(name)), ...subdirectories(join52(dir, "runs"))])
+    ...new Set([...subdirectories(dir).filter((name) => !reserved.has(name)), ...subdirectories(join53(dir, "runs"))])
   ].toSorted();
 }
 function invokedDirectly() {
@@ -55374,8 +57087,8 @@ function invokedDirectly() {
   if (script === undefined)
     return false;
   try {
-    const self = realpathSync17(new URL(import.meta.url));
-    if (pathToFileURL(realpathSync17(script)).href !== pathToFileURL(self).href)
+    const self = realpathSync18(new URL(import.meta.url));
+    if (pathToFileURL(realpathSync18(script)).href !== pathToFileURL(self).href)
       return false;
     return GATE_ENTRY || basename24(self) === "gate.ts";
   } catch {
@@ -55392,7 +57105,7 @@ var ATTESTATION_SCHEMA = "runner-verifier-attestation";
 var ARTIFACT_ID3 = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 var DEFAULT_TIMEOUT_MS2 = 30 * 60 * 1000;
 var WITHHELD_ENV = /^(GIT_|AK_RUNNER_)/;
-var sha2562 = (bytes) => `sha256:${createHash18("sha256").update(bytes).digest("hex")}`;
+var sha2563 = (bytes) => `sha256:${createHash19("sha256").update(bytes).digest("hex")}`;
 function lifecycleConfigProblems(config) {
   const problems = [];
   if (!ARTIFACT_ID3.test(config.verifier_seat))
@@ -55428,10 +57141,10 @@ function trustedGit(workerRoot, cwd, args, home) {
   };
 }
 function exportRevision(stateDir, workerRoot, revision) {
-  const parent = join53(stateDir, "lifecycle-verify", "exports");
+  const parent = join54(stateDir, "lifecycle-verify", "exports");
   mkdirSync29(parent, { recursive: true, mode: 448 });
-  const scratch = mkdtempSync5(join53(parent, "x-"));
-  const tree = join53(scratch, "tree");
+  const scratch = mkdtempSync5(join54(parent, "x-"));
+  const tree = join54(scratch, "tree");
   try {
     const clone = trustedGit(workerRoot, scratch, ["clone", "--quiet", "--shared", "--no-checkout", workerRoot, tree], stateDir);
     if (clone.code !== 0)
@@ -55499,29 +57212,41 @@ async function runLifecycleVerify(a) {
   if (!buildSeats.includes(a.config.implementer_seat))
     throw new Error(`implementer seat ${a.config.implementer_seat} is not a seat this run's build-checks records name (${buildSeats.join(", ")})`);
   const excluded = [...new Set([...a.config.excluded_lineage, ...buildSeats])];
-  const work = join53(a.stateDir, "lifecycle-verify", a.runId, receiptId);
+  const work = join54(a.stateDir, "lifecycle-verify", a.runId, receiptId);
   rmSync17(work, { recursive: true, force: true });
   mkdirSync29(work, { recursive: true, mode: 448 });
-  const tree = exportRevision(a.stateDir, a.workerRoot, before.revision);
-  const startedAt = now();
-  let result2;
-  try {
-    result2 = await a.spawn(check2.argv, tree, childEnvironment(a.env), check2.timeout_ms ?? DEFAULT_TIMEOUT_MS2);
-  } finally {
-    rmSync17(join53(tree, ".."), { recursive: true, force: true });
+  const { argv, timeout_ms: timeoutMs = DEFAULT_TIMEOUT_MS2 } = check2;
+  async function executeRevision(revision) {
+    const tree = exportRevision(a.stateDir, a.workerRoot, revision);
+    const startedAt2 = now();
+    try {
+      const result3 = await a.spawn(argv, tree, childEnvironment(a.env), timeoutMs);
+      return { result: result3, startedAt: startedAt2, finishedAt: now() };
+    } finally {
+      rmSync17(join54(tree, ".."), { recursive: true, force: true });
+    }
   }
-  const finishedAt = now();
+  const regression = definition?.regression;
+  const baseline = regression === undefined ? undefined : await executeRevision(regression.baseline);
+  const { result: result2, startedAt, finishedAt } = await executeRevision(before.revision);
   const after = takeSnapshot(a.workerRoot);
   if (!isSnapshot(after) || after.revision !== before.revision || after.diff_hash !== before.diff_hash)
     throw new Error("the worker checkout moved while the runner verified it; nothing was recorded");
   const output = Buffer.concat([result2.stdout, result2.stderr]);
-  const outputDigest = sha2562(output);
-  writeFileSync20(join53(work, "output.log"), output, { mode: 384 });
+  const outputDigest = sha2563(output);
+  writeFileSync20(join54(work, "output.log"), output, { mode: 384 });
   const outcome = check2.required_results === undefined ? { status: result2.exitCode === 0 ? "passed" : "failed" } : structuredOutcome(result2.stdout, result2.exitCode, check2.required_results);
   const { status: status2, reason: reason2 } = outcome;
-  const resultDigest = sha2562(result2.stdout);
+  const resultDigest = sha2563(result2.stdout);
   if (check2.required_results !== undefined)
-    writeFileSync20(join53(work, "result.json"), result2.stdout, { mode: 384 });
+    writeFileSync20(join54(work, "result.json"), result2.stdout, { mode: 384 });
+  const baselineArtifacts = [];
+  if (baseline !== undefined) {
+    const raw = Buffer.concat([baseline.result.stdout, baseline.result.stderr]);
+    writeFileSync20(join54(work, "baseline-output.log"), raw, { mode: 384 });
+    writeFileSync20(join54(work, "baseline-result.json"), baseline.result.stdout, { mode: 384 });
+    baselineArtifacts.push({ path: "baseline-output.log", digest: sha2563(raw), kind: "log" }, { path: "baseline-result.json", digest: sha2563(baseline.result.stdout), kind: "report" });
+  }
   const host = { platform: platform(), arch: arch(), release: release() };
   const attestation = {
     schema: ATTESTATION_SCHEMA,
@@ -55554,12 +57279,24 @@ async function runLifecycleVerify(a) {
       check_definition: artifactHash(frozen),
       baseline: run2.base
     });
+  if (regression !== undefined && definition !== undefined && baseline !== undefined)
+    Object.assign(attestation, {
+      regression_baseline: {
+        revision: regression.baseline,
+        started_at: baseline.startedAt.toISOString(),
+        finished_at: baseline.finishedAt.toISOString(),
+        exit_status: baseline.result.exitCode,
+        report_digest: sha2563(baseline.result.stdout),
+        output_digest: sha2563(Buffer.concat([baseline.result.stdout, baseline.result.stderr])),
+        outcome: structuredOutcome(baseline.result.stdout, baseline.result.exitCode, definition.required_results, regression.reproduction)
+      }
+    });
   const attestationBytes = Buffer.from(`${JSON.stringify(attestation, null, 2)}
 `);
-  const attestationHash = sha2562(attestationBytes);
-  const attestationDir = join53(a.stateDir, "attestations");
+  const attestationHash = sha2563(attestationBytes);
+  const attestationDir = join54(a.stateDir, "attestations");
   mkdirSync29(attestationDir, { recursive: true, mode: 448 });
-  const attestationPath = join53(attestationDir, `${attestationHash.slice(7)}.json`);
+  const attestationPath = join54(attestationDir, `${attestationHash.slice(7)}.json`);
   writeFileSync20(attestationPath, attestationBytes, { mode: 384 });
   const ticket = { id: run2.ticket.id, schema: "ticket", hash: run2.ticket.hash };
   const receipt = {
@@ -55585,7 +57322,8 @@ async function runLifecycleVerify(a) {
     output_digest: outputDigest,
     artifacts: [
       { path: "output.log", digest: outputDigest, kind: "log" },
-      ...check2.required_results === undefined ? [] : [{ path: "result.json", digest: resultDigest, kind: "report" }]
+      ...check2.required_results === undefined ? [] : [{ path: "result.json", digest: resultDigest, kind: "report" }],
+      ...baselineArtifacts
     ],
     environment: {
       id: a.config.environment.id,
@@ -55611,7 +57349,7 @@ async function runLifecycleVerify(a) {
     throw new Error(`runner receipt is malformed: ${malformed.join("; ")}`);
   const receiptBytes = `${JSON.stringify(receipt, null, 2)}
 `;
-  const receiptPath = join53(work, `${receiptId}.json`);
+  const receiptPath = join54(work, `${receiptId}.json`);
   writeFileSync20(receiptPath, receiptBytes, { mode: 384 });
   const current = readRunRecord(dir, a.runId);
   if (current === undefined)
@@ -55632,7 +57370,7 @@ async function runLifecycleVerify(a) {
   if (recorded.skipped.length > 0)
     throw new Error(`lifecycle verify gate did not record the runner receipt: ${recorded.skipped.join("; ")}`);
   return {
-    receipt: { id: receiptId, hash: sha2562(receiptBytes), status: status2 },
+    receipt: { id: receiptId, hash: sha2563(receiptBytes), status: status2 },
     attestation: { id: attestationId, hash: attestationHash, path: attestationPath },
     exit_status: result2.exitCode,
     output_digest: outputDigest,
@@ -55642,11 +57380,11 @@ async function runLifecycleVerify(a) {
 }
 
 // src/runner/token.ts
-import { readFileSync as readFileSync40, realpathSync as realpathSync18, statSync as statSync21 } from "fs";
+import { readFileSync as readFileSync41, realpathSync as realpathSync19, statSync as statSync22 } from "fs";
 import { dirname as dirname26, relative as relative14 } from "path";
 function readAdminToken(path, forbiddenRoot) {
-  const at = realpathSync18(path);
-  const root = realpathSync18(forbiddenRoot);
+  const at = realpathSync19(path);
+  const root = realpathSync19(forbiddenRoot);
   const probe = gitProcess(resolveRunnerGit(root), dirname26(at), [
     "rev-parse",
     "--is-inside-work-tree",
@@ -55654,9 +57392,9 @@ function readAdminToken(path, forbiddenRoot) {
   ]);
   if (relativeInsideRoot(relative14(root, at)) || probe.code === 0 && probe.text.includes("true"))
     throw new Error("runner admin token file must live outside the Firstmate home, the worker root and any git checkout");
-  if ((statSync21(at).mode & 63) !== 0)
+  if ((statSync22(at).mode & 63) !== 0)
     throw new Error("runner admin token file must be mode 0600");
-  const token = readFileSync40(at, "utf8").trim();
+  const token = readFileSync41(at, "utf8").trim();
   if (token.length < 32)
     throw new Error("runner admin token must be at least 32 characters");
   return token;
@@ -55748,8 +57486,8 @@ async function spawnPiped(argv, cwd, stdin, env, activeChildren, timeoutMs) {
   return collectDetached(child, activeChildren, timeoutMs, "adapter command");
 }
 async function dispatchSeat(runner, runId, cardId, launcher2, activeChildren) {
-  const card = runner.status(runId).cards[cardId];
-  if (card === undefined || card.judgments.some((judgment) => judgment.seat === launcher2.seat))
+  const card2 = runner.status(runId).cards[cardId];
+  if (card2 === undefined || card2.judgments.some((judgment) => judgment.seat === launcher2.seat))
     return;
   const packet = runner.packet(runId, cardId);
   const child = await spawnPiped(launcher2.command, runner.stateDir, JSON.stringify(packet), privateChildEnv(runner), activeChildren);
@@ -55775,9 +57513,9 @@ async function dispatchVeto(runner, runId, cardId, council, activeChildren) {
     });
     return;
   }
-  const card = runner.status(runId).cards[cardId];
-  const options = card?.options ?? [];
-  const result2 = await launchSeat(council.veto, packet, options, (launcher2, stdin) => spawnPiped(launcher2.command, runner.stateDir, stdin, privateChildEnv(runner), activeChildren, DEFAULT_TIMEOUT_MS), card?.approve ?? "");
+  const card2 = runner.status(runId).cards[cardId];
+  const options = card2?.options ?? [];
+  const result2 = await launchSeat(council.veto, packet, options, (launcher2, stdin) => spawnPiped(launcher2.command, runner.stateDir, stdin, privateChildEnv(runner), activeChildren, DEFAULT_TIMEOUT_MS), card2?.approve ?? "");
   if (!result2.ok) {
     runner.veto(runId, cardId, {
       status: "unavailable",
@@ -55825,13 +57563,13 @@ async function decideCard(runner, runId, cardId, launchers, council, activeChild
   }
   return runner.decide(runId, cardId, failures);
 }
-function workerCard({ veto, ...card }) {
-  return veto === undefined ? card : { ...card, veto: workerVeto(veto) };
+function workerCard({ veto, ...card2 }) {
+  return veto === undefined ? card2 : { ...card2, veto: workerVeto(veto) };
 }
 function workerRun(run2) {
   return {
     ...run2,
-    cards: Object.fromEntries(Object.entries(run2.cards).map(([id, card]) => [id, workerCard(card)])),
+    cards: Object.fromEntries(Object.entries(run2.cards).map(([id, card2]) => [id, workerCard(card2)])),
     decisions: run2.decisions.map((decision) => ({ ...decision, card: workerCard(decision.card) }))
   };
 }
@@ -55938,8 +57676,8 @@ async function execute(runner, request, adminToken, workerToken, allowedRun, lau
     case "prepare": {
       if (a.card === undefined)
         throw new Error("card is required");
-      const card = runner.prepare(str4(a, "run"), a.card);
-      return admin ? card : workerCard(card);
+      const card2 = runner.prepare(str4(a, "run"), a.card);
+      return admin ? card2 : workerCard(card2);
     }
     case "decide": {
       const charter = runner.status(str4(a, "run")).charter;
@@ -56010,12 +57748,12 @@ async function serve(argv, io) {
   const workerToken = process.env["AK_RUNNER_WORKER_TOKEN"] ?? "";
   if (!socket || !state || !worker || !runId || !adminTokenFile || workerToken.length < 32 || !/^(600|660)$/.test(mode))
     throw new Error("serve needs --socket, --state-dir, --worker-root, --run-id, --admin-token-file, a 32+ character AK_RUNNER_WORKER_TOKEN, and socket mode 600 or 660");
-  const workerRoot = realpathSync19(worker);
+  const workerRoot = realpathSync20(worker);
   const socketPath = resolve20(socket);
   const relativeSocket = relative15(workerRoot, socketPath);
-  if (relativeSocket === "" || !relativeSocket.startsWith("..") && !isAbsolute18(relativeSocket))
+  if (relativeSocket === "" || !relativeSocket.startsWith("..") && !isAbsolute19(relativeSocket))
     throw new Error("runner socket is inside worker root");
-  if (existsSync44(socketPath)) {
+  if (existsSync45(socketPath)) {
     const live = await new Promise((done, fail3) => {
       const probe = createConnection(socketPath);
       probe.once("connect", () => {
@@ -56031,15 +57769,15 @@ async function serve(argv, io) {
     });
     if (live)
       throw new Error("runner socket already has a live service");
-    if (existsSync44(socketPath))
+    if (existsSync45(socketPath))
       unlinkSync2(socketPath);
   }
-  const socketParent = realpathSync19(dirname27(socketPath));
+  const socketParent = realpathSync20(dirname27(socketPath));
   const relativeParent = relative15(workerRoot, socketParent);
-  if (relativeParent === "" || !relativeParent.startsWith("..") && !isAbsolute18(relativeParent))
+  if (relativeParent === "" || !relativeParent.startsWith("..") && !isAbsolute19(relativeParent))
     throw new Error("runner socket parent resolves inside worker root");
   const entry = process.argv[1];
-  const kitRoot = kitRootFlag ?? (entry === undefined ? resolve20(import.meta.dir, "..", "..") : resolve20(realpathSync19(entry), "..", ".."));
+  const kitRoot = kitRootFlag ?? (entry === undefined ? resolve20(import.meta.dir, "..", "..") : resolve20(realpathSync20(entry), "..", ".."));
   const runner = new Runner(state, workerRoot, kitRoot, true);
   runner.assertPrivatePath(socketPath);
   runner.assertPrivatePath(adminTokenFile);
@@ -56050,9 +57788,9 @@ async function serve(argv, io) {
     throw new Error("admin and worker tokens must differ");
   let launchers = [];
   if (seatConfigPath !== undefined) {
-    const configPath = realpathSync19(seatConfigPath);
+    const configPath = realpathSync20(seatConfigPath);
     runner.assertPrivatePath(configPath);
-    const configValue = JSON.parse(readFileSync41(configPath, "utf8"));
+    const configValue = JSON.parse(readFileSync42(configPath, "utf8"));
     if (!isSeatConfig(configValue))
       throw new Error(`invalid seat configuration: ${JSON.stringify(isSeatConfig.errors)}`);
     launchers = configValue.launchers;
@@ -56063,7 +57801,7 @@ async function serve(argv, io) {
   }
   let council = null;
   if (councilConfigPath !== undefined) {
-    runner.assertPrivatePath(realpathSync19(councilConfigPath));
+    runner.assertPrivatePath(realpathSync20(councilConfigPath));
     council = readCouncilConfig(councilConfigPath);
     if (council.pair !== undefined)
       throw new Error("the runner's supervisor pair comes from --seat-config; a council configuration names the veto only");
@@ -56074,9 +57812,9 @@ async function serve(argv, io) {
   }
   let verifyConfig = null;
   if (verifyConfigPath !== undefined) {
-    const configPath = realpathSync19(verifyConfigPath);
+    const configPath = realpathSync20(verifyConfigPath);
     runner.assertPrivatePath(configPath);
-    const configValue = JSON.parse(readFileSync41(configPath, "utf8"));
+    const configValue = JSON.parse(readFileSync42(configPath, "utf8"));
     if (!isVerifyConfig(configValue))
       throw new Error(`invalid verification configuration: ${JSON.stringify(isVerifyConfig.errors)}`);
     if ("lifecycle" in configValue) {
@@ -56089,9 +57827,9 @@ async function serve(argv, io) {
   let eventCommand = null;
   let eventTimeoutMs = null;
   if (eventConfigPath !== undefined) {
-    const configPath = realpathSync19(eventConfigPath);
+    const configPath = realpathSync20(eventConfigPath);
     runner.assertPrivatePath(configPath);
-    const configValue = JSON.parse(readFileSync41(configPath, "utf8"));
+    const configValue = JSON.parse(readFileSync42(configPath, "utf8"));
     if (!isEventConfig(configValue))
       throw new Error(`invalid event configuration: ${JSON.stringify(isEventConfig.errors)}`);
     eventCommand = configValue.command;
@@ -56100,9 +57838,9 @@ async function serve(argv, io) {
   let loopCommand = null;
   let loopTimeoutMs = null;
   if (loopConfigPath !== undefined) {
-    const configPath = realpathSync19(loopConfigPath);
+    const configPath = realpathSync20(loopConfigPath);
     runner.assertPrivatePath(configPath);
-    const configValue = JSON.parse(readFileSync41(configPath, "utf8"));
+    const configValue = JSON.parse(readFileSync42(configPath, "utf8"));
     if (!isEventConfig(configValue))
       throw new Error(`invalid loop configuration: ${JSON.stringify(isEventConfig.errors)}`);
     loopCommand = configValue.command;
@@ -56110,9 +57848,9 @@ async function serve(argv, io) {
   }
   const effectAdapters = new Map;
   if (effectConfigPath !== undefined) {
-    const configPath = realpathSync19(effectConfigPath);
+    const configPath = realpathSync20(effectConfigPath);
     runner.assertPrivatePath(configPath);
-    const configValue = JSON.parse(readFileSync41(configPath, "utf8"));
+    const configValue = JSON.parse(readFileSync42(configPath, "utf8"));
     if (!isEffectConfig(configValue))
       throw new Error(`invalid effect configuration: ${JSON.stringify(isEffectConfig.errors)}`);
     for (const adapter of configValue.adapters) {
@@ -56132,7 +57870,7 @@ async function serve(argv, io) {
     if (clockPath === undefined)
       return null;
     try {
-      const parts = readFileSync41(clockPath, "utf8").trim().split(/\s+/);
+      const parts = readFileSync42(clockPath, "utf8").trim().split(/\s+/);
       const n = Number(parts[0]);
       if (!Number.isFinite(n))
         return null;
@@ -56662,7 +58400,7 @@ async function serve(argv, io) {
       clearTimeout(auditTimer);
     for (const pid of activeChildren)
       killGroup(pid);
-    if (existsSync44(socketPath))
+    if (existsSync45(socketPath))
       unlinkSync2(socketPath);
     process.exit(0);
   };
@@ -56738,13 +58476,13 @@ async function runRunner(argv, io) {
 }
 
 // src/council/cli.ts
-var import__202013 = __toESM(require_2020(), 1);
-import { createHash as createHash19 } from "crypto";
-import { mkdtempSync as mkdtempSync6, readFileSync as readFileSync42, rmSync as rmSync18, writeFileSync as writeFileSync21 } from "fs";
+var import__202014 = __toESM(require_2020(), 1);
+import { createHash as createHash20 } from "crypto";
+import { mkdtempSync as mkdtempSync6, readFileSync as readFileSync43, rmSync as rmSync18, writeFileSync as writeFileSync21 } from "fs";
 import { tmpdir as tmpdir4 } from "os";
-import { basename as basename26, join as join54 } from "path";
+import { basename as basename26, join as join55 } from "path";
 var USAGE4 = "usage: ak council run --card <card.json> --council-config <private roster> [--context <file>]... [--out <record.json>]";
-var isCouncilCard = new import__202013.default({ strict: false }).compile({
+var isCouncilCard = new import__202014.default({ strict: false }).compile({
   type: "object",
   additionalProperties: false,
   required: ["id", "question", "options", "approve"],
@@ -56755,8 +58493,8 @@ var isCouncilCard = new import__202013.default({ strict: false }).compile({
     approve: { type: "string", minLength: 1 }
   }
 });
-function sha2563(text5) {
-  return `sha256:${createHash19("sha256").update(text5).digest("hex")}`;
+function sha2564(text5) {
+  return `sha256:${createHash20("sha256").update(text5).digest("hex")}`;
 }
 function seatEntry(role, seat2, result2) {
   if (!result2.ok)
@@ -56800,7 +58538,7 @@ function spawner(cwd, live) {
   };
 }
 function parseArgs2(argv) {
-  let card;
+  let card2;
   let config;
   let out;
   const context = [];
@@ -56810,7 +58548,7 @@ function parseArgs2(argv) {
     if (value === undefined || value.startsWith("--"))
       return { ok: false, error: `${name ?? "flag"} needs a value` };
     if (name === "--card")
-      card = value;
+      card2 = value;
     else if (name === "--council-config")
       config = value;
     else if (name === "--context")
@@ -56820,9 +58558,9 @@ function parseArgs2(argv) {
     else
       return { ok: false, error: `unknown flag ${name ?? ""}` };
   }
-  if (card === undefined || config === undefined)
+  if (card2 === undefined || config === undefined)
     return { ok: false, error: "--card and --council-config are required" };
-  return { ok: true, args: { card, config, context, out } };
+  return { ok: true, args: { card: card2, config, context, out } };
 }
 async function run2(args, io) {
   const config = readCouncilConfig(args.config);
@@ -56832,28 +58570,28 @@ async function run2(args, io) {
   const problems = rosterProblems([...pair, config.veto]);
   if (problems.length > 0)
     throw new Error(`invalid council configuration: ${problems.join("; ")}`);
-  const cardValue = JSON.parse(readFileSync42(args.card, "utf8"));
+  const cardValue = JSON.parse(readFileSync43(args.card, "utf8"));
   if (!isCouncilCard(cardValue))
     throw new Error(`invalid card: ${JSON.stringify(isCouncilCard.errors)}`);
-  const card = cardValue;
-  if (!card.options.includes(card.approve))
+  const card2 = cardValue;
+  if (!card2.options.includes(card2.approve))
     throw new Error("the card's approving option is not one of its options");
-  const context = args.context.map((path) => ({ path, name: basename26(path), text: readFileSync42(path, "utf8") }));
+  const context = args.context.map((path) => ({ path, name: basename26(path), text: readFileSync43(path, "utf8") }));
   const items2 = [
-    { label: "card", text: JSON.stringify(card) },
+    { label: "card", text: JSON.stringify(card2) },
     ...context.map((entry) => ({ label: entry.name, path: entry.path, text: `${entry.name}
 ${entry.text}` }))
   ];
   const payload = JSON.stringify({
     council: "blind",
-    card,
-    context: context.map((entry) => ({ name: entry.name, sha256: sha2563(entry.text), text: entry.text }))
+    card: card2,
+    context: context.map((entry) => ({ name: entry.name, sha256: sha2564(entry.text), text: entry.text }))
   });
   const refusals = checkOutbound(items2, payload);
   const seats = [];
   let decided = null;
   if (refusals.length === 0) {
-    const scratch = mkdtempSync6(join54(tmpdir4(), "ak-council-"));
+    const scratch = mkdtempSync6(join55(tmpdir4(), "ak-council-"));
     const live = new Set;
     const stopOn = (code) => () => {
       for (const pid of live)
@@ -56870,31 +58608,31 @@ ${entry.text}` }))
       process.once(signal, stop);
     try {
       const spawn2 = spawner(scratch, live);
-      const results = await Promise.all(pair.map((seat2) => launchSeat(seat2, payload, card.options, spawn2, card.approve)));
+      const results = await Promise.all(pair.map((seat2) => launchSeat(seat2, payload, card2.options, spawn2, card2.approve)));
       seats.push(...pair.map((seat2, i) => seatEntry("primary", seat2, results[i] ?? { ok: false, attempts: [] })));
       const choices = seats.map((entry) => entry.choice);
       let veto;
-      if (choices.every((choice) => choice === card.approve)) {
-        const result2 = await launchSeat(config.veto, payload, card.options, spawn2, card.approve);
+      if (choices.every((choice) => choice === card2.approve)) {
+        const result2 = await launchSeat(config.veto, payload, card2.options, spawn2, card2.approve);
         const entry = seatEntry("veto", config.veto, result2);
         seats.push(entry);
         veto = entry.choice;
       }
-      decided = councilOutcome(card.approve, choices, veto);
+      decided = councilOutcome(card2.approve, choices, veto);
     } finally {
       for (const [signal, stop] of stops)
         process.off(signal, stop);
       rmSync18(scratch, { recursive: true, force: true });
     }
   }
-  const disclosed = decided === null ? { card: { id: card.id } } : {
-    card,
+  const disclosed = decided === null ? { card: { id: card2.id } } : {
+    card: card2,
     payload: {
-      sha256: sha2563(payload),
+      sha256: sha2564(payload),
       bytes: Buffer.byteLength(payload, "utf8"),
       context: context.map((entry) => ({
         name: entry.name,
-        sha256: sha2563(entry.text),
+        sha256: sha2564(entry.text),
         bytes: Buffer.byteLength(entry.text, "utf8")
       }))
     }
@@ -56942,29 +58680,29 @@ async function runCouncil(argv, io) {
 
 // src/firstmate/cli.ts
 var import_ajv16 = __toESM(require_ajv(), 1);
-import { existsSync as existsSync54, readFileSync as readFileSync50 } from "fs";
-import { basename as basename29, join as join66, resolve as resolve25 } from "path";
+import { existsSync as existsSync55, readFileSync as readFileSync51 } from "fs";
+import { basename as basename29, join as join67, resolve as resolve25 } from "path";
 
 // src/firstmate/audit.ts
-import { createHash as createHash22 } from "crypto";
-import { existsSync as existsSync47, readFileSync as readFileSync45, realpathSync as realpathSync21 } from "fs";
-import { join as join57 } from "path";
+import { createHash as createHash23 } from "crypto";
+import { existsSync as existsSync48, readFileSync as readFileSync46, realpathSync as realpathSync22 } from "fs";
+import { join as join58 } from "path";
 
 // src/firstmate/grant.ts
 init_fs();
-import { createHash as createHash21 } from "crypto";
-import { existsSync as existsSync46, mkdirSync as mkdirSync31, readFileSync as readFileSync44, realpathSync as realpathSync20, renameSync as renameSync10, statSync as statSync23, writeFileSync as writeFileSync22 } from "fs";
-import { dirname as dirname28, join as join56, resolve as resolve21 } from "path";
+import { createHash as createHash22 } from "crypto";
+import { existsSync as existsSync47, mkdirSync as mkdirSync31, readFileSync as readFileSync45, realpathSync as realpathSync21, renameSync as renameSync10, statSync as statSync24, writeFileSync as writeFileSync22 } from "fs";
+import { dirname as dirname28, join as join57, resolve as resolve21 } from "path";
 
 // src/firstmate/pin.ts
-import { createHash as createHash20 } from "crypto";
-import { cpSync, existsSync as existsSync45, mkdirSync as mkdirSync30, readdirSync as readdirSync15, readFileSync as readFileSync43, renameSync as renameSync9, rmSync as rmSync19, statSync as statSync22 } from "fs";
-import { join as join55, relative as relative16 } from "path";
+import { createHash as createHash21 } from "crypto";
+import { cpSync, existsSync as existsSync46, mkdirSync as mkdirSync30, readdirSync as readdirSync15, readFileSync as readFileSync44, renameSync as renameSync9, rmSync as rmSync19, statSync as statSync23 } from "fs";
+import { join as join56, relative as relative16 } from "path";
 function files2(dir, root = dir) {
   const out = [];
   for (const name of readdirSync15(dir).sort()) {
-    const full = join55(dir, name);
-    if (statSync22(full).isDirectory())
+    const full = join56(dir, name);
+    if (statSync23(full).isDirectory())
       out.push(...files2(full, root));
     else
       out.push(relative16(root, full));
@@ -56972,9 +58710,9 @@ function files2(dir, root = dir) {
   return out;
 }
 function treeHash2(dir) {
-  const outer = createHash20("sha256");
+  const outer = createHash21("sha256");
   for (const rel of files2(dir).sort()) {
-    const inner = createHash20("sha256").update(readFileSync43(join55(dir, rel))).digest("hex");
+    const inner = createHash21("sha256").update(readFileSync44(join56(dir, rel))).digest("hex");
     outer.update(`${rel}\x00${inner}
 `);
   }
@@ -56988,8 +58726,8 @@ function trusted(path, hex2) {
 }
 function pinBundle(bundleDir, pinsDir) {
   const hex2 = treeHash2(bundleDir);
-  const path = join55(pinsDir, hex2);
-  if (existsSync45(path))
+  const path = join56(pinsDir, hex2);
+  if (existsSync46(path))
     return trusted(path, hex2);
   mkdirSync30(pinsDir, { recursive: true });
   const staging = `${path}.partial-${process.pid}`;
@@ -56998,7 +58736,7 @@ function pinBundle(bundleDir, pinsDir) {
   try {
     renameSync9(staging, path);
   } catch (e2) {
-    if (!existsSync45(path))
+    if (!existsSync46(path))
       return `could not pin ${bundleDir} at ${path}: ${e2.message}`;
   } finally {
     rmSync19(staging, { recursive: true, force: true });
@@ -57058,16 +58796,16 @@ var GRANT_OPERATIONS = {
   "ship.prepare": "ship-preflight"
 };
 var no = (reason2) => ({ ok: false, reason: reason2 });
-var real = (path) => existsSync46(path) ? realpathSync20(path) : resolve21(path);
+var real = (path) => existsSync47(path) ? realpathSync21(path) : resolve21(path);
 function grant2(args, akRoot, ledgerDir) {
   if (!Object.hasOwn(GRANT_OPERATIONS, args.operation)) {
     return no(`${args.operation} is not an operation a Firstmate binding grants; only ${Object.keys(GRANT_OPERATIONS).join(", ")} are`);
   }
   const operation = args.operation;
   const path = resolve21(args.binding);
-  if (!existsSync46(path))
+  if (!existsSync47(path))
     return no(`binding ${path} does not exist`);
-  const bytes = readFileSync44(path);
+  const bytes = readFileSync45(path);
   let parsed;
   try {
     parsed = JSON.parse(bytes.toString("utf8"));
@@ -57078,14 +58816,14 @@ function grant2(args, akRoot, ledgerDir) {
   if (invalid.length > 0)
     return no(`binding ${path} does not validate: ${invalid.join("; ")}`);
   const binding = parsed;
-  const at = realpathSync20(path);
-  const sha2 = `sha256:${createHash21("sha256").update(bytes).digest("hex")}`;
-  const entry = join56(ledgerDir, `${binding.run_id}.json`);
-  if (!existsSync46(entry))
+  const at = realpathSync21(path);
+  const sha2 = `sha256:${createHash22("sha256").update(bytes).digest("hex")}`;
+  const entry = join57(ledgerDir, `${binding.run_id}.json`);
+  if (!existsSync47(entry))
     return no(`binding ${path} names run ${binding.run_id}, which ak firstmate bind never registered in ${ledgerDir}`);
   let record;
   try {
-    record = JSON.parse(readFileSync44(entry, "utf8"));
+    record = JSON.parse(readFileSync45(entry, "utf8"));
   } catch {
     return no(`ledger record ${entry} is unreadable`);
   }
@@ -57109,7 +58847,7 @@ function grant2(args, akRoot, ledgerDir) {
     return no(`${operation} needs gate ${gate}, and the binding requires only ${binding.required_gates.join(", ")}`);
   }
   const pin = binding.skill_bundle.path;
-  if (!existsSync46(pin) || !statSync23(pin).isDirectory())
+  if (!existsSync47(pin) || !statSync24(pin).isDirectory())
     return no(`the pinned bundle ${pin} does not exist`);
   const found = `sha256:${treeHash2(pin)}`;
   if (found !== binding.skill_bundle.hash) {
@@ -57133,7 +58871,7 @@ function grant2(args, akRoot, ledgerDir) {
   return { ok: true, record: granted };
 }
 function grantRecordPath(binding, operation) {
-  return join56(binding.evidence.location, binding.run_id, "grants", `${operation}.json`);
+  return join57(binding.evidence.location, binding.run_id, "grants", `${operation}.json`);
 }
 
 // src/firstmate/audit.ts
@@ -57145,16 +58883,16 @@ function auditRun(a) {
     ];
   }
   const refusals = [];
-  const entry = join57(a.ledgerDir, `${b.run_id}.json`);
+  const entry = join58(a.ledgerDir, `${b.run_id}.json`);
   let ledger;
   try {
-    ledger = JSON.parse(readFileSync45(entry, "utf8"));
+    ledger = JSON.parse(readFileSync46(entry, "utf8"));
   } catch {
     refusals.push(`refused: no ledger record for run ${b.run_id} in ${a.ledgerDir}`);
   }
-  const bytes = readFileSync45(a.bindingPath);
-  const sha2 = `sha256:${createHash22("sha256").update(bytes).digest("hex")}`;
-  const at = realpathSync21(a.bindingPath);
+  const bytes = readFileSync46(a.bindingPath);
+  const sha2 = `sha256:${createHash23("sha256").update(bytes).digest("hex")}`;
+  const at = realpathSync22(a.bindingPath);
   if (ledger !== undefined) {
     if (ledger.binding_path !== at)
       refusals.push(`refused: binding ${at} is not the ${ledger.binding_path} the ledger registered`);
@@ -57179,13 +58917,13 @@ function auditRun(a) {
     if (!b.required_gates.includes(gate))
       continue;
     const path = grantRecordPath(b, operation);
-    if (!existsSync47(path)) {
+    if (!existsSync48(path)) {
       refusals.push(`refused: grant ${operation} has no record at ${path}; gate ${gate} ran without one`);
       continue;
     }
     let g;
     try {
-      g = JSON.parse(readFileSync45(path, "utf8"));
+      g = JSON.parse(readFileSync46(path, "utf8"));
     } catch {
       refusals.push(`refused: grant record ${path} is unreadable`);
       continue;
@@ -57193,7 +58931,7 @@ function auditRun(a) {
     const expected = ledger?.binding_sha256 ?? sha2;
     if (g.binding_sha256 !== expected)
       refusals.push(`refused: grant ${operation} names binding hash ${g.binding_sha256}, not the registered ${expected}`);
-    const named = typeof g.binding === "string" && existsSync47(g.binding) ? realpathSync21(g.binding) : g.binding;
+    const named = typeof g.binding === "string" && existsSync48(g.binding) ? realpathSync22(g.binding) : g.binding;
     if (named !== (ledger?.binding_path ?? at))
       refusals.push(`refused: grant ${operation} names binding ${g.binding}, not the registered ${ledger?.binding_path ?? at}`);
     if (g.run_id !== b.run_id)
@@ -57206,22 +58944,22 @@ function auditRun(a) {
 init_dist();
 init_fs();
 init_hash();
-import { createHash as createHash23 } from "crypto";
+import { createHash as createHash24 } from "crypto";
 import {
-  existsSync as existsSync50,
+  existsSync as existsSync51,
   mkdirSync as mkdirSync33,
   readdirSync as readdirSync16,
-  readFileSync as readFileSync47,
-  realpathSync as realpathSync22,
+  readFileSync as readFileSync48,
+  realpathSync as realpathSync23,
   renameSync as renameSync11,
-  statSync as statSync25,
+  statSync as statSync26,
   writeFileSync as writeFileSync23
 } from "fs";
-import { basename as basename27, dirname as dirname29, join as join62, resolve as resolve23 } from "path";
+import { basename as basename27, dirname as dirname29, join as join63, resolve as resolve23 } from "path";
 
 // src/firstmate/constants.ts
 import { homedir as homedir5, userInfo as userInfo4 } from "os";
-import { join as join58 } from "path";
+import { join as join59 } from "path";
 var UPSTREAM_COMMIT = "a5d78f8";
 var PATCH_ID = "0001-agent-kit-mode";
 var PATCH_STACK = [PATCH_ID, "0002-agent-kit-audit"];
@@ -57231,7 +58969,7 @@ function defaultUpstream(akRoot) {
     patch: PATCH_ID,
     stack: PATCH_STACK.map((id) => ({
       id,
-      file: join58(akRoot, "adapters/firstmate/upstream", UPSTREAM_COMMIT, `${id}.patch`)
+      file: join59(akRoot, "adapters/firstmate/upstream", UPSTREAM_COMMIT, `${id}.patch`)
     }))
   };
 }
@@ -57262,15 +59000,15 @@ var CHILD_ROLE_FAMILY = "code-review";
 var DEFAULT_GATES = ["build-checks", "verify", "review-full", "review-readiness", "ship-preflight"];
 var DEFAULT_CHILD_BUDGET = { max_children: 6, max_concurrent: 3 };
 function defaultPinsDir() {
-  return process.env.AK_PINS_DIR ?? join58(homedir5(), ".agent-kit", "pins");
+  return process.env.AK_PINS_DIR ?? join59(homedir5(), ".agent-kit", "pins");
 }
 function defaultLedgerDir() {
-  return join58(userInfo4().homedir, ".agent-kit", "firstmate", "bindings");
+  return join59(userInfo4().homedir, ".agent-kit", "firstmate", "bindings");
 }
 
 // src/firstmate/envfile.ts
-import { existsSync as existsSync48, readFileSync as readFileSync46 } from "fs";
-import { join as join59 } from "path";
+import { existsSync as existsSync49, readFileSync as readFileSync47 } from "fs";
+import { join as join60 } from "path";
 function parseEnv(text5) {
   const out = new Map;
   for (const raw of text5.split(`
@@ -57288,9 +59026,9 @@ function parseEnv(text5) {
 function readHomeEnv(fmHome) {
   const out = new Map;
   for (const rel of [ENV_FILE, EVIDENCE_FILE]) {
-    const file = join59(fmHome, rel);
-    if (existsSync48(file))
-      for (const [k, v] of parseEnv(readFileSync46(file, "utf8")))
+    const file = join60(fmHome, rel);
+    if (existsSync49(file))
+      for (const [k, v] of parseEnv(readFileSync47(file, "utf8")))
         out.set(k, v);
   }
   return out;
@@ -57305,14 +59043,14 @@ function evidenceFromEnv(env) {
 
 // src/firstmate/checks.ts
 init_dist();
-import { accessSync as accessSync2, constants as constants2, existsSync as existsSync49, mkdirSync as mkdirSync32, mkdtempSync as mkdtempSync7, rmSync as rmSync20, statSync as statSync24 } from "fs";
+import { accessSync as accessSync2, constants as constants2, existsSync as existsSync50, mkdirSync as mkdirSync32, mkdtempSync as mkdtempSync7, rmSync as rmSync20, statSync as statSync25 } from "fs";
 import { tmpdir as tmpdir5 } from "os";
-import { join as join60 } from "path";
-var pass = (id, detail) => ({ id, ok: true, detail });
-var fail3 = (id, detail) => ({ id, ok: false, detail });
+import { join as join61 } from "path";
+var pass = (id, detail2) => ({ id, ok: true, detail: detail2 });
+var fail3 = (id, detail2) => ({ id, ok: false, detail: detail2 });
 function checkUpstreamCommit(fmHome, upstream) {
   const id = "upstream-commit";
-  if (!existsSync49(join60(fmHome, ".git")))
+  if (!existsSync50(join61(fmHome, ".git")))
     return fail3(id, `${fmHome} is not a Firstmate git checkout`);
   const known = git5(fmHome, ["cat-file", "-e", `${upstream.commit}^{commit}`]);
   if (known.code !== 0)
@@ -57325,11 +59063,11 @@ function checkUpstreamCommit(fmHome, upstream) {
 function checkPatchApplied(fmHome, upstream) {
   const id = "patch-applied";
   const ids = upstream.stack.map((p) => p.id);
-  const missingFile = upstream.stack.find((p) => !existsSync49(p.file));
+  const missingFile = upstream.stack.find((p) => !existsSync50(p.file));
   if (missingFile !== undefined)
     return fail3(id, `patch file ${missingFile.file} is missing from agent-kit`);
-  const scratch = mkdtempSync7(join60(tmpdir5(), "ak-fm-index-"));
-  const env = { GIT_INDEX_FILE: join60(scratch, "index") };
+  const scratch = mkdtempSync7(join61(tmpdir5(), "ak-fm-index-"));
+  const env = { GIT_INDEX_FILE: join61(scratch, "index") };
   try {
     for (const args of [
       ["read-tree", "HEAD"],
@@ -57355,7 +59093,7 @@ function checkPatchApplied(fmHome, upstream) {
 }
 function checkNoMistakesConfig(project) {
   const id = "no-mistakes-auto-fix";
-  if (!existsSync49(project) || !statSync24(project).isDirectory())
+  if (!existsSync50(project) || !statSync25(project).isDirectory())
     return fail3(id, `${project} is not a directory`);
   const ref = ["origin/HEAD", "main", "master"].find((r) => git5(project, ["rev-parse", "--verify", "--quiet", `${r}^{commit}`]).code === 0);
   if (ref === undefined)
@@ -57371,7 +59109,7 @@ function checkNoMistakesConfig(project) {
     return fail3(id, `${file} does not parse: ${e2.message}`);
   }
   const autoFix = doc?.auto_fix ?? {};
-  const loose = ["test", "lint", "ci"].filter((step) => autoFix[step] !== 0);
+  const loose = ["test", "lint", "ci"].filter((step2) => autoFix[step2] !== 0);
   if (loose.length > 0) {
     return fail3(id, `${file} must set auto_fix.${loose.join(", auto_fix.")} to 0, so a failing gate parks rather than committing a fix the lifecycle did not review (skills/super-ship/references/transport-no-mistakes.md)`);
   }
@@ -57384,7 +59122,7 @@ function checkEvidence(evidence) {
   }
   try {
     mkdirSync32(evidence.location, { recursive: true });
-    if (!statSync24(evidence.location).isDirectory())
+    if (!statSync25(evidence.location).isDirectory())
       return fail3(id, `${evidence.location} is not a directory`);
     accessSync2(evidence.location, constants2.W_OK);
   } catch (e2) {
@@ -57395,7 +59133,7 @@ function checkEvidence(evidence) {
 function checkBundle(bundleDir) {
   const id = "skill-bundle";
   const needed = [...LIFECYCLE_SKILLS.map((s) => `skills/${s}/SKILL.md`), TRANSPORT_REFERENCE];
-  const missing2 = needed.filter((rel) => !existsSync49(join60(bundleDir, rel)));
+  const missing2 = needed.filter((rel) => !existsSync50(join61(bundleDir, rel)));
   if (missing2.length > 0)
     return fail3(id, `${bundleDir} is missing ${missing2.join(", ")}; run ak build`);
   return pass(id, `${bundleDir} carries the lifecycle and the no-mistakes transport`);
@@ -57429,7 +59167,7 @@ function preflight(args, opts) {
 }
 
 // src/packaging/plan.ts
-import { join as join61, posix as posix2, resolve as resolve22 } from "path";
+import { join as join62, posix as posix2, resolve as resolve22 } from "path";
 init_dist();
 init_layout();
 init_fs();
@@ -57449,14 +59187,14 @@ init_hosts();
 // src/packaging/licences.ts
 init_dist();
 init_fs();
-var import__202015 = __toESM(require_2020(), 1);
+var import__202016 = __toESM(require_2020(), 1);
 
 // src/validation/provenance.ts
 init_dist();
 init_layout();
 init_fs();
-var import__202014 = __toESM(require_2020(), 1);
-var isLocalSourceEntry = new import__202014.default({ strict: false }).compile({
+var import__202015 = __toESM(require_2020(), 1);
+var isLocalSourceEntry = new import__202015.default({ strict: false }).compile({
   type: "object",
   required: ["id", "working_copy", "sha256", "lines"],
   properties: {
@@ -57466,7 +59204,7 @@ var isLocalSourceEntry = new import__202014.default({ strict: false }).compile({
     lines: { type: "integer", minimum: 0 }
   }
 });
-var isDonorEntry = new import__202014.default({ strict: false }).compile({
+var isDonorEntry = new import__202015.default({ strict: false }).compile({
   type: "object",
   required: ["id"],
   properties: {
@@ -57485,7 +59223,7 @@ var GENERATED_HEADER = [
 `);
 
 // src/packaging/licences.ts
-var isLockDonors = new import__202015.default({ strict: false }).compile({
+var isLockDonors = new import__202016.default({ strict: false }).compile({
   type: "object",
   required: ["donors"],
   properties: {
@@ -57506,7 +59244,7 @@ var isLockDonors = new import__202015.default({ strict: false }).compile({
   },
   additionalProperties: true
 });
-var isAdaptationsDoc = new import__202015.default({ strict: false }).compile({
+var isAdaptationsDoc = new import__202016.default({ strict: false }).compile({
   type: "object",
   required: ["adaptations"],
   properties: {
@@ -57533,7 +59271,7 @@ init_fs();
 
 // src/packaging/plan.ts
 var maintenanceBodies = new Map;
-var GATE_BUILDER = join61(import.meta.dir, "../lifecycle/build-gate.ts");
+var GATE_BUILDER = join62(import.meta.dir, "../lifecycle/build-gate.ts");
 var PARITY_FIELDS = [
   ["version", "package.version"],
   ["license", "package.license"]
@@ -57550,12 +59288,12 @@ function kebab2(text5) {
   return k === "" ? "project" : k;
 }
 function packageVersion(akRoot) {
-  const catalog = $parse(readFileSync47(join62(akRoot, "catalog.yaml"), "utf8"));
+  const catalog = $parse(readFileSync48(join63(akRoot, "catalog.yaml"), "utf8"));
   return catalog.package?.version ?? "unversioned";
 }
 function childRoles(akRoot) {
-  const family = join62(akRoot, "roles", CHILD_ROLE_FAMILY);
-  const seats = existsSync50(family) ? readdirSync16(family).filter((name) => statSync25(join62(family, name)).isDirectory()).sort().map((name) => `${CHILD_ROLE_FAMILY}/${name}`) : [];
+  const family = join63(akRoot, "roles", CHILD_ROLE_FAMILY);
+  const seats = existsSync51(family) ? readdirSync16(family).filter((name) => statSync26(join63(family, name)).isDirectory()).sort().map((name) => `${CHILD_ROLE_FAMILY}/${name}`) : [];
   return [...CHILD_ROLES, ...seats];
 }
 function render3(template, values) {
@@ -57584,15 +59322,15 @@ function bind(args, opts) {
   const pin = pinBundle(opts.bundleDir, opts.pinsDir);
   if (typeof pin === "string")
     return refused2([pin], checked.checks);
-  if (!existsSync50(join62(pin.path, GATE_FILE))) {
+  if (!existsSync51(join63(pin.path, GATE_FILE))) {
     return refused2([
       `the pinned bundle at ${pin.path} has no ${GATE_FILE}, so the worker could not record or check a lifecycle gate; rebuild it with ak build`
     ], checked.checks);
   }
   let charter = null;
   if (args.charter !== undefined) {
-    const bytes = readFileSync47(args.charter);
-    charter = { ref: resolve23(args.charter), hash: `sha256:${createHash23("sha256").update(bytes).digest("hex")}` };
+    const bytes = readFileSync48(args.charter);
+    charter = { ref: resolve23(args.charter), hash: `sha256:${createHash24("sha256").update(bytes).digest("hex")}` };
   }
   const action = store.store === "mock" || args.dryRun === true ? "dry-run" : "publish";
   const gates = [...DEFAULT_GATES];
@@ -57617,7 +59355,7 @@ function bind(args, opts) {
     task_id: args.taskId,
     run_id: runId,
     project: { id: kebab2(basename27(resolve23(args.project))), path: resolve23(args.project) },
-    work_source: { kind: "firstmate-brief", ref: join62(resolve23(args.fmHome), "data", args.taskId, "brief.md") },
+    work_source: { kind: "firstmate-brief", ref: join63(resolve23(args.fmHome), "data", args.taskId, "brief.md") },
     source_snapshot: snapshot,
     skill_bundle: { version: packageVersion(opts.akRoot), host: args.host, hash: pin.hash, path: pin.path },
     charter,
@@ -57636,7 +59374,7 @@ function bind(args, opts) {
   const invalid = validateBinding(opts.akRoot, binding);
   if (invalid.length > 0)
     return refused2(invalid.map((e2) => `binding does not validate: ${e2}`), checked.checks);
-  const template = readFileSync47(join62(opts.akRoot, "adapters/firstmate/WORKER.md"), "utf8");
+  const template = readFileSync48(join63(opts.akRoot, "adapters/firstmate/WORKER.md"), "utf8");
   const markdown = render3(template, {
     task_id: binding.task_id,
     run_id: binding.run_id,
@@ -57650,7 +59388,7 @@ function bind(args, opts) {
     host: args.host,
     charter: charter === null ? "none. This run holds no sensitive-action authority and acquires none by running" : `${charter.ref} (${charter.hash})`,
     gates: gates.join(", "),
-    gate_cmd: `node ${join62(pin.path, GATE_FILE)}`,
+    gate_cmd: `node ${join63(pin.path, GATE_FILE)}`,
     evidence_dir: store.location,
     max_children: String(binding.child_budget.max_children),
     max_concurrent: String(binding.child_budget.max_concurrent),
@@ -57673,24 +59411,24 @@ function bind(args, opts) {
   const record = {
     run_id: runId,
     task_id: args.taskId,
-    binding_path: realpathSync22(out),
-    binding_sha256: `sha256:${createHash23("sha256").update(text5).digest("hex")}`
+    binding_path: realpathSync23(out),
+    binding_sha256: `sha256:${createHash24("sha256").update(text5).digest("hex")}`
   };
   mkdirSync33(opts.ledgerDir, { recursive: true });
-  writeFileSync23(join62(opts.ledgerDir, `${runId}.json`), `${JSON.stringify(record, null, 2)}
+  writeFileSync23(join63(opts.ledgerDir, `${runId}.json`), `${JSON.stringify(record, null, 2)}
 `);
   return { ok: true, errors: [], checks: checked.checks, binding, markdown };
 }
 
 // src/firstmate/install.ts
-import { existsSync as existsSync51, mkdirSync as mkdirSync34, readdirSync as readdirSync17, readFileSync as readFileSync48, rmdirSync as rmdirSync2, rmSync as rmSync21, writeFileSync as writeFileSync24 } from "fs";
-import { dirname as dirname30, join as join63, resolve as resolve24 } from "path";
+import { existsSync as existsSync52, mkdirSync as mkdirSync34, readdirSync as readdirSync17, readFileSync as readFileSync49, rmdirSync as rmdirSync2, rmSync as rmSync21, writeFileSync as writeFileSync24 } from "fs";
+import { dirname as dirname30, join as join64, resolve as resolve24 } from "path";
 function envText(home, akRoot) {
   const lines = [
     ENV_HEADER,
-    `AK_FIRSTMATE_BIN=${join63(akRoot, "src/cli.ts")}`,
+    `AK_FIRSTMATE_BIN=${join64(akRoot, "src/cli.ts")}`,
     `AK_FIRSTMATE_PATCH=${PATCH_ID}`,
-    `AK_FIRSTMATE_WORKER_SETTINGS=${join63(home, SETTINGS_FILE)}`
+    `AK_FIRSTMATE_WORKER_SETTINGS=${join64(home, SETTINGS_FILE)}`
   ];
   return `${lines.join(`
 `)}
@@ -57704,7 +59442,7 @@ AK_FIRSTMATE_EVIDENCE_LOCATION=${evidence.location}
 }
 var SEMANTIC_LINT_HOOK = "tools/hooks/semantic-lint.ts";
 function settingsText(akRoot) {
-  const hook = join63(akRoot, CHILD_GUARD);
+  const hook = join64(akRoot, CHILD_GUARD);
   const settings = {
     hooks: {
       PreToolUse: [
@@ -57713,14 +59451,14 @@ function settingsText(akRoot) {
           hooks: [{ type: "command", command: `bash '${hook}' --binding '${BINDING_TOKEN}'` }]
         }
       ],
-      Stop: [{ hooks: [{ type: "command", command: `bun '${join63(akRoot, SEMANTIC_LINT_HOOK)}' hook`, timeout: 30 }] }]
+      Stop: [{ hooks: [{ type: "command", command: `bun '${join64(akRoot, SEMANTIC_LINT_HOOK)}' hook`, timeout: 30 }] }]
     }
   };
   return `${JSON.stringify(settings, null, 2)}
 `;
 }
 function ours(file, kind2) {
-  const text5 = readFileSync48(file, "utf8");
+  const text5 = readFileSync49(file, "utf8");
   if (kind2 === "env")
     return text5.startsWith(`${ENV_HEADER}
 `);
@@ -57738,23 +59476,23 @@ function install(args, opts) {
     ...args.evidence === undefined ? [] : [{ rel: EVIDENCE_FILE, kind: "env", text: evidenceText(args.evidence) }]
   ];
   const stale = args.evidence === undefined ? [{ rel: EVIDENCE_FILE, kind: "env" }] : [];
-  const foreign = [...targets, ...stale].filter((t) => existsSync51(join63(home, t.rel)) && !ours(join63(home, t.rel), t.kind));
+  const foreign = [...targets, ...stale].filter((t) => existsSync52(join64(home, t.rel)) && !ours(join64(home, t.rel), t.kind));
   if (foreign.length > 0) {
     return {
       ok: false,
-      errors: foreign.map((t) => `${join63(home, t.rel)} exists and was not written by ak firstmate install; refusing to overwrite it`),
+      errors: foreign.map((t) => `${join64(home, t.rel)} exists and was not written by ak firstmate install; refusing to overwrite it`),
       written: []
     };
   }
   for (const t of targets) {
-    const full = join63(home, t.rel);
+    const full = join64(home, t.rel);
     mkdirSync34(dirname30(full), { recursive: true });
     writeFileSync24(full, t.text);
   }
   for (const t of stale)
-    if (existsSync51(join63(home, t.rel)))
-      rmSync21(join63(home, t.rel));
-  return { ok: true, errors: [], written: targets.map((t) => join63(home, t.rel)) };
+    if (existsSync52(join64(home, t.rel)))
+      rmSync21(join64(home, t.rel));
+  return { ok: true, errors: [], written: targets.map((t) => join64(home, t.rel)) };
 }
 function remove(args, _opts) {
   const home = resolve24(args.fmHome);
@@ -57762,19 +59500,19 @@ function remove(args, _opts) {
     { rel: ENV_FILE, kind: "env" },
     { rel: SETTINGS_FILE, kind: "settings" },
     { rel: EVIDENCE_FILE, kind: "env" }
-  ].filter((t) => existsSync51(join63(home, t.rel)));
-  const foreign = targets.filter((t) => !ours(join63(home, t.rel), t.kind));
+  ].filter((t) => existsSync52(join64(home, t.rel)));
+  const foreign = targets.filter((t) => !ours(join64(home, t.rel), t.kind));
   if (foreign.length > 0) {
     return {
       ok: false,
-      errors: foreign.map((t) => `${join63(home, t.rel)} was not written by ak firstmate install; refusing to delete it`),
+      errors: foreign.map((t) => `${join64(home, t.rel)} was not written by ak firstmate install; refusing to delete it`),
       written: []
     };
   }
   for (const t of targets)
-    rmSync21(join63(home, t.rel));
-  const settingsDir = join63(home, dirname30(SETTINGS_FILE));
-  if (existsSync51(settingsDir) && readdirSync17(settingsDir).length === 0)
+    rmSync21(join64(home, t.rel));
+  const settingsDir = join64(home, dirname30(SETTINGS_FILE));
+  if (existsSync52(settingsDir) && readdirSync17(settingsDir).length === 0)
     rmdirSync2(settingsDir);
   return { ok: true, errors: [], written: [] };
 }
@@ -57829,18 +59567,18 @@ function statusLine(binding, a) {
 }
 
 // src/firstmate/stock.ts
-import { existsSync as existsSync52, statSync as statSync26 } from "fs";
-import { join as join64 } from "path";
+import { existsSync as existsSync53, statSync as statSync27 } from "fs";
+import { join as join65 } from "path";
 function preflightStock(fmHome, project, host, akRoot, bundleDir, socket) {
-  const scripts = ["fm-brief.sh", "fm-spawn.sh", "fm-tasks-axi.sh"].map((name) => join64(fmHome, "bin", name));
-  const home = scripts.every(existsSync52) ? {
+  const scripts = ["fm-brief.sh", "fm-spawn.sh", "fm-tasks-axi.sh"].map((name) => join65(fmHome, "bin", name));
+  const home = scripts.every(existsSync53) ? {
     id: "stock-firstmate",
     ok: true,
     detail: "normal brief and spawn commands are present; no patch or pinned commit required"
   } : {
     id: "stock-firstmate",
     ok: false,
-    detail: `missing stock Firstmate commands: ${scripts.filter((file) => !existsSync52(file)).join(", ")}`
+    detail: `missing stock Firstmate commands: ${scripts.filter((file) => !existsSync53(file)).join(", ")}`
   };
   const checkout = git5(project, ["rev-parse", "--show-toplevel"]);
   const repository = checkout.code === 0 && checkout.text.trim() !== "" ? { id: "project", ok: true, detail: `${checkout.text.trim()} is a git checkout` } : { id: "project", ok: false, detail: `${project} is not a git checkout` };
@@ -57848,7 +59586,7 @@ function preflightStock(fmHome, project, host, akRoot, bundleDir, socket) {
     id: "runner",
     ok: true,
     detail: "no runner socket supplied; guided checkpoints only. Preflight reads no run state, grant, seat or receipt and does not report whether any exists. The strengthened autonomous-ship evidence decision runs when evidence is checked explicitly or a task-bound run record exists: if the run holds a bypass or delegated grant record or its build gate records an implementer seat, it refuses a verifier receipt whose seat is not runner-attested, covering every such receipt when an implementer seat is recorded and, with only a grant record, the receipts of checks that declare required evidence or a recipe; a grant recorded later applies to receipts already recorded when next evaluated; with neither, only such a receipt of a check that declares required evidence or a recipe is noted as worker-attested and counts for guided ship only."
-  } : existsSync52(socket) && statSync26(socket).isSocket() ? {
+  } : existsSync53(socket) && statSync27(socket).isSocket() ? {
     id: "runner",
     ok: true,
     detail: "socket-type file exists at the path; only the file type was checked, nothing connected, no grant was read and no producer was identified. File type is not liveness, identity or qualification, and a socket alone does not establish a configured qualified producer or a passed gate."
@@ -57864,7 +59602,7 @@ function preflightStock(fmHome, project, host, akRoot, bundleDir, socket) {
     detail: "use the task's normal no-mistakes or direct-PR mode; an auto-fix invalidates old runner evidence and requires new verification"
   };
   const bundle = checkBundle(bundleDir);
-  const readyBundle = socket !== undefined && bundle.ok && !existsSync52(join64(bundleDir, "skills", "autopilot", "SKILL.md")) ? { id: "skill-bundle", ok: false, detail: `${bundleDir} lacks autopilot; run ak build --profile all` } : bundle;
+  const readyBundle = socket !== undefined && bundle.ok && !existsSync53(join65(bundleDir, "skills", "autopilot", "SKILL.md")) ? { id: "skill-bundle", ok: false, detail: `${bundleDir} lacks autopilot; run ak build --profile all` } : bundle;
   const checks = [home, repository, checkHost(akRoot, host), readyBundle, runner, token, delivery];
   return { ok: checks.every((check2) => check2.ok), mode: socket === undefined ? "guided" : "runner-candidate", checks };
 }
@@ -57914,11 +59652,11 @@ judgments before calling decide; do not poll for them.
 }
 
 // src/firstmate/seat.ts
-var import__202016 = __toESM(require_2020(), 1);
-import { createHash as createHash24 } from "crypto";
-import { existsSync as existsSync53, readFileSync as readFileSync49, readdirSync as readdirSync18, realpathSync as realpathSync23, writeFileSync as writeFileSync25 } from "fs";
-import { basename as basename28, dirname as dirname31, isAbsolute as isAbsolute19, join as join65, relative as relative17 } from "path";
-var ajv8 = new import__202016.default({ strict: false });
+var import__202017 = __toESM(require_2020(), 1);
+import { createHash as createHash25 } from "crypto";
+import { existsSync as existsSync54, readFileSync as readFileSync50, readdirSync as readdirSync18, realpathSync as realpathSync24, writeFileSync as writeFileSync25 } from "fs";
+import { basename as basename28, dirname as dirname31, isAbsolute as isAbsolute20, join as join66, relative as relative17 } from "path";
+var ajv8 = new import__202017.default({ strict: false });
 var seatPacket = ajv8.compile({
   type: "object",
   required: ["run", "charter_hash", "revision", "diff_hash", "card"],
@@ -57958,14 +59696,14 @@ var seatAnswer = ajv8.compile({
 });
 var ID2 = /^[a-z0-9][a-z0-9-]*$/;
 function privateFile(home, path) {
-  const at = realpathSync23(path);
-  const rel = relative17(realpathSync23(home), at);
-  if (rel === "" || rel.startsWith("..") || isAbsolute19(rel))
+  const at = realpathSync24(path);
+  const rel = relative17(realpathSync24(home), at);
+  if (rel === "" || rel.startsWith("..") || isAbsolute20(rel))
     throw new Error(`${path} is outside the Firstmate home`);
   return at;
 }
 function packetFrom(home, path) {
-  const value = JSON.parse(readFileSync49(privateFile(home, path), "utf8"));
+  const value = JSON.parse(readFileSync50(privateFile(home, path), "utf8"));
   if (!seatPacket(value))
     throw new Error(`invalid frozen seat packet: ${JSON.stringify(seatPacket.errors)}`);
   if (!ID2.test(value.run) || !ID2.test(value.card.id) || !value.card.options.includes(value.card.approve) || value.card.evidence.some((item) => item.hash === null))
@@ -57973,7 +59711,7 @@ function packetFrom(home, path) {
   return value;
 }
 function scoutWorktree(home, taskId) {
-  const meta = readFileSync49(privateFile(home, join65(home, "state", `${taskId}.meta`)), "utf8");
+  const meta = readFileSync50(privateFile(home, join66(home, "state", `${taskId}.meta`)), "utf8");
   const field3 = (key) => meta.split(`
 `).find((line) => line.startsWith(`${key}=`))?.slice(key.length + 1);
   if (field3("endpoint_task_id") !== taskId || field3("kind") !== "scout" || !field3("worktree"))
@@ -57996,9 +59734,9 @@ function evidenceText2(home, directory, packet) {
     const matches2 = files3.filter((name) => name === evidence.id || name.startsWith(`${evidence.id}.`) || name === `${packet.run}-${evidence.id}.evidence`);
     if (matches2.length !== 1)
       throw new Error(`evidence ${evidence.id} needs exactly one private file`);
-    const file = privateFile(home, join65(at, matches2[0] ?? ""));
-    const bytes = readFileSync49(file);
-    const hash = `sha256:${createHash24("sha256").update(bytes).digest("hex")}`;
+    const file = privateFile(home, join66(at, matches2[0] ?? ""));
+    const bytes = readFileSync50(file);
+    const hash = `sha256:${createHash25("sha256").update(bytes).digest("hex")}`;
     if (hash !== evidence.hash)
       throw new Error(`evidence ${evidence.id} does not match its runner hash`);
     return `--- ${evidence.id} (${hash}) ---
@@ -58010,19 +59748,19 @@ ${bytes.toString("utf8")}`;
 function launchSeat2(args) {
   if (!ID2.test(args.taskId))
     throw new Error("seat task id must be lowercase kebab case");
-  const home = realpathSync23(args.fmHome);
+  const home = realpathSync24(args.fmHome);
   const packet = packetFrom(home, args.packetPath);
-  const intent = readFileSync49(privateFile(home, args.captainIntentFile), "utf8").trim();
+  const intent = readFileSync50(privateFile(home, args.captainIntentFile), "utf8").trim();
   if (!intent)
     throw new Error("seat task needs the captain's intent");
   const evidence = evidenceText2(home, args.evidenceDir, packet);
-  const brief = join65(home, "data", args.taskId, "brief.md");
-  if (existsSync53(brief) || existsSync53(join65(home, "state", `${args.taskId}.meta`)))
+  const brief = join66(home, "data", args.taskId, "brief.md");
+  if (existsSync54(brief) || existsSync54(join66(home, "state", `${args.taskId}.meta`)))
     throw new Error(`seat task ${args.taskId} already exists`);
   const title = `runner seat judging ${packet.card.id} in ${packet.run}`;
-  runCommand3(home, [join65(home, "bin", "fm-tasks-axi.sh"), "add", args.taskId, "--title", title]);
-  runCommand3(home, [join65(home, "bin", "fm-brief.sh"), args.taskId, args.projectName, "--scout"]);
-  const scaffold = readFileSync49(brief, "utf8");
+  runCommand3(home, [join66(home, "bin", "fm-tasks-axi.sh"), "add", args.taskId, "--title", title]);
+  runCommand3(home, [join66(home, "bin", "fm-brief.sh"), args.taskId, args.projectName, "--scout"]);
+  const scaffold = readFileSync50(brief, "utf8");
   if (scaffold.split("{TASK}").length !== 2 || scaffold.split("{FIRSTMATE_SPEC}").length !== 2)
     throw new Error("Firstmate scout brief has an unexpected shape");
   const spec = `Judge this frozen runner checkpoint independently. You are a separate Firstmate
@@ -58040,7 +59778,7 @@ object with exactly choice and rationale, for example {"choice":"${packet.card.o
 Choose only an id from the frozen options. Report failure rather than guessing when evidence is missing.`;
   const rendered = scaffold.replace(/\{TASK\}|\{FIRSTMATE_SPEC\}/g, (marker) => marker === "{TASK}" ? intent : spec);
   writeFileSync25(brief, rendered);
-  const argv = [join65(home, "bin", "fm-spawn.sh"), args.taskId, args.projectDir, "--scout"];
+  const argv = [join66(home, "bin", "fm-spawn.sh"), args.taskId, args.projectDir, "--scout"];
   if (args.harness !== undefined)
     argv.push("--harness", args.harness);
   const spawn2 = runCommand3(home, argv);
@@ -58050,14 +59788,14 @@ Choose only an id from the frozen options. Report failure rather than guessing w
   return { task_id: args.taskId, run: packet.run, card_id: packet.card.id, brief, worktree, spawn: spawn2 };
 }
 function kitEntry(akRoot) {
-  const source = join65(akRoot, "src", "cli.ts");
-  if (existsSync53(source))
+  const source = join66(akRoot, "src", "cli.ts");
+  if (existsSync54(source))
     return source;
   const running = process.argv[1];
-  if (running === undefined || !existsSync53(running)) {
+  if (running === undefined || !existsSync54(running)) {
     throw new Error(`agent-kit CLI not found at ${source}`);
   }
-  const entry = realpathSync23(running);
+  const entry = realpathSync24(running);
   if (basename28(dirname31(entry)) !== "bin") {
     throw new Error(`agent-kit CLI not found at ${source}`);
   }
@@ -58066,17 +59804,17 @@ function kitEntry(akRoot) {
 function judgeSeat(args) {
   if (![args.taskId, args.seat, args.actor].every((id) => ID2.test(id)))
     throw new Error("invalid seat identity");
-  const home = realpathSync23(args.fmHome);
+  const home = realpathSync24(args.fmHome);
   const packet = packetFrom(home, args.packetPath);
   scoutWorktree(home, args.taskId);
-  const report = privateFile(home, join65(home, "data", args.taskId, "report.md"));
-  const last = readFileSync49(report, "utf8").trim().split(`
+  const report = privateFile(home, join66(home, "data", args.taskId, "report.md"));
+  const last = readFileSync50(report, "utf8").trim().split(`
 `).at(-1) ?? "";
   const value = JSON.parse(last);
   if (!seatAnswer(value) || !packet.card.options.includes(value.choice))
     throw new Error("seat report ends without a declared option and rationale");
   const token = readAdminToken(args.adminTokenFile, home);
-  const request = join65(dirname31(realpathSync23(args.adminTokenFile)), `ak-judge-${packet.run}-${packet.card.id}-${args.seat}.json`);
+  const request = join66(dirname31(realpathSync24(args.adminTokenFile)), `ak-judge-${packet.run}-${packet.card.id}-${args.seat}.json`);
   const body = {
     run: packet.run,
     card_id: packet.card.id,
@@ -58088,9 +59826,9 @@ function judgeSeat(args) {
     input_dispatches: [],
     lineage: [args.actor]
   };
-  if (existsSync53(request) && readFileSync49(request, "utf8") !== JSON.stringify(body))
+  if (existsSync54(request) && readFileSync50(request, "utf8") !== JSON.stringify(body))
     throw new Error("seat judgment changed after its first submission");
-  if (!existsSync53(request))
+  if (!existsSync54(request))
     writeFileSync25(request, JSON.stringify(body), { flag: "wx", mode: 384 });
   const env = { ...process.env, AK_RUNNER_TOKEN: token };
   delete env["AK_RUNNER_ADMIN_TOKEN"];
@@ -58229,7 +59967,7 @@ function options(a, host, ledgerDir) {
   const { akRoot } = kitRoot(import.meta.dir);
   return {
     akRoot,
-    bundleDir: resolve25(str5(a, "bundle-dir") ?? join66(akRoot, "dist", host)),
+    bundleDir: resolve25(str5(a, "bundle-dir") ?? join67(akRoot, "dist", host)),
     pinsDir: resolve25(str5(a, "pins-dir") ?? defaultPinsDir()),
     ledgerDir,
     upstream: defaultUpstream(akRoot),
@@ -58245,7 +59983,7 @@ function recordedHost(bundleDir) {
   for (const path of new Set(HOSTS2.map((h) => BUILD_RECORD[h]))) {
     let record;
     try {
-      record = JSON.parse(readFileSync50(join66(bundleDir, path), "utf8"));
+      record = JSON.parse(readFileSync51(join67(bundleDir, path), "utf8"));
     } catch {
       continue;
     }
@@ -58475,13 +60213,13 @@ function runFirstmateInternal(argv, io, ledgerDir) {
         io.err(`ak firstmate status: needs <binding.json> and one of ${OUTCOMES.join(", ")}, or <binding.json> --verify`);
         return 2;
       }
-      if (!existsSync54(file)) {
+      if (!existsSync55(file)) {
         io.err(`ak firstmate status: ${file} does not exist`);
         return 1;
       }
       let binding;
       try {
-        binding = JSON.parse(readFileSync50(file, "utf8"));
+        binding = JSON.parse(readFileSync51(file, "utf8"));
       } catch (e2) {
         io.err(`ak firstmate status: ${file} is not JSON: ${e2.message}`);
         return 1;
@@ -58558,731 +60296,18 @@ function runFirstmateInternal(argv, io, ledgerDir) {
 var import__202018 = __toESM(require_2020(), 1);
 import { existsSync as existsSync56, readFileSync as readFileSync52, writeFileSync as writeFileSync26 } from "fs";
 
-// src/review/types.ts
-var UNRESOLVED = ["open", "disputed", "addressed"];
-var SCOPE_TRIGGERS = [
-  "large-rebase",
-  "path-identity",
-  "risk-tier-rise",
-  "surface-changed",
-  "scope-growth",
-  "requirement-change"
-];
-var PIPELINE_SEAT = "pipeline";
-var DEFAULT_POLICY = {
-  max_rounds: 3,
-  max_scopes: 2,
-  always_block: ["security", "destructive", "data-loss"],
-  blocking_severities: ["P0", "P1"],
-  triggers: { rebase_rewritten_percent: 30, growth_percent: 50, growth_lines: 400 }
-};
-
-// src/review/converge.ts
-function initialState(policy) {
-  return {
-    scope: 1,
-    round: 0,
-    max_rounds: policy.max_rounds,
-    open: null,
-    imported: false,
-    covered_head: null,
-    full_seats: [],
-    approving: [],
-    capped: false,
-    extensions: 0,
-    council: null,
-    bounded: false,
-    rows: [],
-    theme_rounds: [],
-    repeats: 0,
-    flips: 0,
-    problems: []
-  };
-}
-function isUnresolved(row) {
-  return UNRESOLVED.includes(row.status);
-}
-function isNote(row, policy) {
-  return !policy.blocking_severities.includes(row.severity) || row.origin === "pre-existing" || row.category === "convention" && row.rule === null;
-}
-function blocks(row) {
-  if (!isUnresolved(row))
-    return false;
-  return row.always_block || row.bar === "full" || row.red.length > 0;
-}
-function roundCap(state) {
-  return state.max_rounds + state.extensions;
-}
-function rowOf(state, id) {
-  return state.rows.find((row) => row.id === id);
-}
-function ordinal(id) {
-  return Number(id.slice(1));
-}
-function reviewHeld(row) {
-  return row.seats.some((seat2) => seat2 !== PIPELINE_SEAT);
-}
-function awaitsBoundedRound(state) {
-  return state.rows.some((row) => isUnresolved(row) && (row.ruling === "fix" || row.ruling === "escalate"));
-}
-function place(row, mode, policy) {
-  row.disposition = null;
-  row.followup = null;
-  if (row.always_block) {
-    row.status = "open";
-    row.bar = mode === "full" ? "full" : "closure";
-    return;
-  }
-  if (mode === "bounded" || mode === "closure" && !row.in_scope) {
-    row.status = "observation";
-    row.disposition = "out-of-scope";
-    return;
-  }
-  if (isNote(row, policy)) {
-    row.status = "deferred";
-    row.disposition = "note";
-    return;
-  }
-  row.status = "open";
-  row.bar = mode === "full" ? "full" : "closure";
-}
-function hitTheme(state, theme, open) {
-  if (open.mode !== "closure")
-    return;
-  if (state.theme_rounds.some((hit) => hit.theme === theme && hit.round === open.round))
-    return;
-  state.theme_rounds.push({ theme, round: open.round });
-}
-function reopen(state, row, open) {
-  row.status = "open";
-  row.disposition = null;
-  row.followup = null;
-  row.claim = null;
-  row.bar = open.mode === "full" ? "full" : "closure";
-  row.reopened += 1;
-  hitTheme(state, row.theme, open);
-}
-function reopenReason(row, event, policy) {
-  if (event.risk !== undefined && !row.always_block && policy.always_block.includes(row.category))
-    return "always-block";
-  if (event.blob === undefined || event.blob === row.closed_blob || !event.in_scope)
-    return null;
-  return row.always_block || !isNote(row, policy) ? "anchor-changed" : null;
-}
-function roundOpenRefusal(state, event) {
-  if (state.open !== null)
-    return "a round is already open";
-  if (event.scope !== state.scope)
-    return `the current scope is ${state.scope}`;
-  if (event.mode === "import")
-    return event.round === 0 && state.scope === 1 && state.round === 0 && !state.imported ? null : "an import round is round 0, once, before round 1 of scope 1";
-  if (event.round !== state.round + 1)
-    return `the next round of scope ${state.scope} is ${state.round + 1}`;
-  if (event.max_rounds !== undefined && event.mode !== "full")
-    return "only round 1 of a scope sets its round cap";
-  if (event.mode === "full")
-    return event.round === 1 ? null : "a scope has one full round, and it is round 1";
-  if (event.round === 1)
-    return "round 1 of a scope is the full round";
-  if (event.mode === "closure")
-    return event.round <= roundCap(state) ? null : `the round cap of ${roundCap(state)} is reached`;
-  if (!state.capped || state.council === null)
-    return "a bounded round follows a council call at the cap";
-  if (state.bounded)
-    return "the one bounded round was already opened";
-  return awaitsBoundedRound(state) ? null : "no row carries a council ruling of fix or escalate";
-}
-function findingRefusal(state, event, open) {
-  if (event.id !== `F${state.rows.length + 1}`)
-    return `the next finding id is F${state.rows.length + 1}`;
-  if (state.rows.some((row) => row.fingerprint === event.fingerprint))
-    return "the fingerprint is already in the ledger: report a seat or a repeat";
-  if (event.first_seen_head !== open.head || event.first_seen_scope !== open.scope || event.first_seen_round !== open.round)
-    return "first_seen does not name the open round";
-  if (open.mode === "import")
-    return event.seat === PIPELINE_SEAT ? null : "an import round takes pipeline findings";
-  if (event.seat === PIPELINE_SEAT)
-    return "a pipeline finding is imported in round 0";
-  return event.status === undefined && event.disposition === undefined ? null : "only an imported finding states its status";
-}
-function duplicateRefusal(state, event) {
-  const later = rowOf(state, event.id);
-  const earlier = rowOf(state, event.of);
-  if (later === undefined || earlier === undefined)
-    return "both rows must exist";
-  if (ordinal(event.of) >= ordinal(event.id))
-    return "a row is a duplicate of an earlier row";
-  if (later.disposition?.startsWith("duplicate:") === true)
-    return `${later.id} is already a duplicate`;
-  if (!isUnresolved(earlier) && (later.always_block || later.red.length > 0))
-    return `${later.id} carries evidence the closed row ${earlier.id} does not: it stays a row`;
-  if (later.always_block && !earlier.always_block)
-    return `${later.id} always blocks and ${earlier.id} does not: it stays a row`;
-  return null;
-}
-function councilRefusal(state, event) {
-  if (state.open !== null)
-    return "a council ruling is recorded between rounds";
-  if (!state.capped || state.round < roundCap(state))
-    return "the council is called at the round cap";
-  if (state.council !== null)
-    return "the one council call of this pull request was already recorded";
-  const ids = event.rulings.map((ruling) => ruling.id);
-  if (new Set(ids).size !== ids.length)
-    return "a row has one ruling";
-  const refused3 = ids.find((id) => {
-    const row = rowOf(state, id);
-    return row === undefined || !isUnresolved(row) || row.escalate === null || row.always_block;
-  });
-  return refused3 === undefined ? null : `${refused3} is not an escalated row the council may rule on`;
-}
-function inRoundRefusal(state, event, open) {
-  if (event.kind === "finding")
-    return findingRefusal(state, event, open);
-  if (event.kind === "round-close") {
-    if (open.mode !== "import" && open.seats.length === 0)
-      return "no seat delivered a verdict in this round";
-    const missing2 = event.anchors?.find((anchor) => rowOf(state, anchor.id) === undefined);
-    return missing2 === undefined ? null : `no row ${missing2.id}`;
-  }
-  if (open.mode === "import")
-    return "an import round takes pipeline findings only";
-  if (event.kind === "verdict") {
-    if (event.seat === PIPELINE_SEAT)
-      return "the pipeline delivers no verdict";
-    return open.seats.includes(event.seat) ? `${event.seat} already delivered a verdict in this round` : null;
-  }
-  if (event.kind === "duplicate")
-    return duplicateRefusal(state, event);
-  if (event.kind !== "seat" && event.kind !== "repeat" && event.kind !== "flip" && event.kind !== "evidence" && event.kind !== "closure")
-    return null;
-  const row = rowOf(state, event.id);
-  if (row === undefined)
-    return `no row ${event.id}`;
-  if (event.kind === "evidence")
-    return event.evidence.kind === "repro" && event.evidence.head !== open.head ? "a reproduction counts at the head of the open round" : null;
-  if (event.seat === PIPELINE_SEAT)
-    return "the pipeline never rules";
-  if (event.kind === "flip")
-    return null;
-  if (event.kind === "repeat")
-    return isUnresolved(row) ? `${row.id} is unresolved: report a seat` : null;
-  if (event.kind === "closure") {
-    if (!isUnresolved(row))
-      return `${row.id} is ${row.status}: there is nothing to close`;
-    return row.votes.some((vote) => vote.seat === event.seat) ? `${event.seat} already ruled on ${row.id}` : null;
-  }
-  if (row.seats.includes(event.seat))
-    return `${event.seat} already holds ${row.id}`;
-  return isUnresolved(row) || row.status === "observation" && !reviewHeld(row) ? null : `${row.id} is ${row.status}: report a repeat`;
-}
-var IN_ROUND = [
-  "verdict",
-  "round-close",
-  "finding",
-  "seat",
-  "repeat",
-  "flip",
-  "duplicate",
-  "evidence",
-  "closure"
-];
-function refusal(state, event) {
-  if (IN_ROUND.includes(event.kind))
-    return state.open === null ? "no round is open" : inRoundRefusal(state, event, state.open);
-  switch (event.kind) {
-    case "scope-open":
-      if (state.open !== null)
-        return "a round is open";
-      return event.scope === state.scope + 1 ? null : `the next scope is ${state.scope + 1}`;
-    case "round-open":
-      return roundOpenRefusal(state, event);
-    case "carry":
-      if (state.open !== null)
-        return "a round is open";
-      return state.covered_head === null ? "no round of this scope has closed: there is no review to carry" : null;
-    case "response": {
-      const row = rowOf(state, event.id);
-      if (row === undefined)
-        return `no row ${event.id}`;
-      return isUnresolved(row) ? null : `${row.id} is ${row.status}: the author answers an unresolved row`;
-    }
-    case "followup":
-    case "owner":
-      return rowOf(state, event.id) === undefined ? `no row ${event.id}` : null;
-    case "council":
-      return councilRefusal(state, event);
-    case "extension":
-      if (state.open !== null)
-        return "a round is open";
-      if (!state.capped || state.bounded)
-        return "an extension adds one closure round at the cap";
-      return state.extensions === 0 ? null : "this scope already has its one extension";
-    default:
-      return null;
-  }
-}
-function applyFinding(state, event, open, policy) {
-  const concrete = policy.always_block.includes(event.category);
-  const row = {
-    id: event.id,
-    fingerprint: event.fingerprint,
-    theme: event.theme,
-    anchor: event.anchor,
-    severity: event.severity,
-    category: event.category,
-    origin: event.origin,
-    cause_key: event.cause_key,
-    text: event.text,
-    suggested_fix: event.suggested_fix ?? null,
-    rule: event.rule ?? null,
-    risk: event.risk ?? null,
-    first_seen: { head: event.first_seen_head, scope: event.first_seen_scope, round: event.first_seen_round },
-    seats: [event.seat],
-    status: "observation",
-    disposition: event.disposition ?? null,
-    followup: null,
-    evidence: [],
-    red: [],
-    repro: "none",
-    always_block: concrete && event.risk !== undefined,
-    form_error: concrete && event.risk === undefined,
-    in_scope: open.mode === "full" || event.in_scope,
-    bar: "closure",
-    closed_blob: event.anchor.blob,
-    escalate: null,
-    ruling: null,
-    claim: null,
-    reopened: 0,
-    votes: []
-  };
-  state.rows.push(row);
-  if (open.mode === "import") {
-    row.status = event.status ?? "observation";
-    return;
-  }
-  place(row, open.mode, policy);
-  if (row.status === "open")
-    hitTheme(state, row.theme, open);
-}
-function applyEvidence(state, event, open, policy) {
-  const row = rowOf(state, event.id);
-  if (row === undefined)
-    return;
-  const item = event.evidence;
-  row.evidence.push(item);
-  if (item.kind !== "repro")
-    return;
-  if (item.exit === undefined || item.exit === 0) {
-    if (!row.red.includes(item.ref))
-      return;
-    row.red = row.red.filter((ref) => ref !== item.ref);
-    if (row.red.length > 0)
-      return;
-    row.repro = "green";
-    if (!isUnresolved(row))
-      return;
-    row.status = "closed";
-    row.disposition = "fixed";
-    row.escalate = null;
-    return;
-  }
-  if (item.base_exit === undefined)
-    return;
-  if (item.base_exit !== 0) {
-    if (row.red.length > 0)
-      return;
-    row.origin = "pre-existing";
-    if (row.always_block || !isUnresolved(row))
-      return;
-    row.status = "deferred";
-    row.disposition = "pre-existing";
-    row.escalate = null;
-    return;
-  }
-  row.origin = "introduced";
-  if (!row.always_block && (isNote(row, policy) || row.status === "observation"))
-    return;
-  if (!row.red.includes(item.ref))
-    row.red.push(item.ref);
-  row.repro = "red";
-  if (!isUnresolved(row))
-    reopen(state, row, open);
-}
-function applyRepeat(state, event, open, policy) {
-  state.repeats += 1;
-  const row = rowOf(state, event.id);
-  if (row === undefined)
-    return;
-  const reason2 = reopenReason(row, event, policy);
-  if (reason2 === null)
-    return;
-  if (reason2 === "always-block") {
-    row.risk = event.risk ?? null;
-    row.always_block = true;
-    row.form_error = false;
-  }
-  if (!row.seats.includes(event.seat))
-    row.seats.push(event.seat);
-  row.in_scope = event.in_scope;
-  row.red = [];
-  row.repro = "none";
-  reopen(state, row, open);
-}
-function applyClosure(state, event, open) {
-  const row = rowOf(state, event.id);
-  if (row === undefined)
-    return;
-  row.votes.push({ seat: event.seat, vote: event.vote });
-  if (event.vote === "not-addressed")
-    hitTheme(state, row.theme, open);
-}
-function defer(row, disposition) {
-  row.status = "deferred";
-  row.disposition = disposition;
-  row.escalate = null;
-}
-function resolveRow(row, open, seats) {
-  const agree = row.votes.filter((vote) => vote.vote === "addressed").length;
-  const disagree = row.votes.length - agree;
-  if (row.red.length > 0) {
-    row.status = "open";
-    return;
-  }
-  if (row.always_block) {
-    const every = open.seats.every((seat2) => row.votes.some((vote) => vote.seat === seat2 && vote.vote === "addressed"));
-    if (every) {
-      row.disposition = row.status === "disputed" ? row.claim ?? "unsupported" : "fixed";
-      row.status = row.status === "disputed" ? "dropped" : "closed";
-      row.escalate = null;
-    } else if (disagree > 0)
-      row.status = "open";
-    return;
-  }
-  if (row.status === "disputed") {
-    if (disagree > 0)
-      defer(row, "split");
-    else if (agree >= Math.min(2, Math.max(1, seats))) {
-      if (row.claim === "pre-existing" || row.claim === "follow-up")
-        defer(row, row.claim);
-      else {
-        row.status = "dropped";
-        row.disposition = row.claim ?? "unsupported";
-        row.escalate = null;
-      }
-    }
-    return;
-  }
-  if (disagree === 0 && agree > 0) {
-    row.status = "closed";
-    row.disposition = "fixed";
-    row.escalate = null;
-    return;
-  }
-  if (row.status === "addressed" && disagree > 0)
-    defer(row, "unreproduced");
-  else if (row.bar === "closure")
-    defer(row, "unreproduced");
-}
-function applyCap(state, open) {
-  const themes = state.theme_rounds.filter((hit) => hit.round === open.round).map((hit) => hit.theme);
-  const twice = themes.filter((theme) => state.theme_rounds.some((hit) => hit.theme === theme && hit.round === open.round - 1));
-  for (const row of state.rows) {
-    if (!isUnresolved(row))
-      continue;
-    if (row.always_block || row.red.length > 0)
-      row.escalate = "evidence";
-    else if (open.mode === "closure" && twice.includes(row.theme))
-      row.escalate = "design";
-    else if (row.escalate === null)
-      defer(row, "cap");
-  }
-  state.capped = true;
-}
-function applyRoundClose(state, open) {
-  state.open = null;
-  if (open.mode === "import")
-    return;
-  for (const row of state.rows)
-    if (isUnresolved(row))
-      resolveRow(row, open, state.full_seats.length);
-  if (open.mode === "bounded" || open.round >= state.max_rounds)
-    applyCap(state, open);
-  state.covered_head = open.head;
-}
-function applyInRound(state, event, open, policy) {
-  switch (event.kind) {
-    case "verdict":
-      open.seats.push(event.seat);
-      if (open.mode === "full")
-        state.full_seats.push(event.seat);
-      state.approving = state.approving.filter((seat2) => seat2 !== event.seat);
-      if (event.word === "approve")
-        state.approving.push(event.seat);
-      return;
-    case "round-close":
-      applyRoundClose(state, open);
-      for (const anchor of event.anchors ?? []) {
-        const row = rowOf(state, anchor.id);
-        if (row !== undefined)
-          row.closed_blob = anchor.blob;
-      }
-      return;
-    case "finding":
-      applyFinding(state, event, open, policy);
-      return;
-    case "seat": {
-      const row = rowOf(state, event.id);
-      if (row === undefined)
-        return;
-      const promoted = !isUnresolved(row);
-      row.seats.push(event.seat);
-      if (!promoted)
-        return;
-      place(row, open.mode, policy);
-      if (row.status === "open")
-        hitTheme(state, row.theme, open);
-      return;
-    }
-    case "repeat":
-      applyRepeat(state, event, open, policy);
-      return;
-    case "flip":
-      state.flips += 1;
-      return;
-    case "duplicate": {
-      const later = rowOf(state, event.id);
-      const earlier = rowOf(state, event.of);
-      if (later === undefined || earlier === undefined)
-        return;
-      if (isUnresolved(earlier)) {
-        for (const seat2 of later.seats)
-          if (!earlier.seats.includes(seat2))
-            earlier.seats.push(seat2);
-        for (const ref of later.red)
-          if (!earlier.red.includes(ref))
-            earlier.red.push(ref);
-        earlier.evidence.push(...later.evidence);
-        if (earlier.red.length > 0)
-          earlier.repro = "red";
-      } else
-        state.repeats += 1;
-      later.status = "dropped";
-      later.disposition = `duplicate:${earlier.id}`;
-      later.escalate = null;
-      return;
-    }
-    case "evidence":
-      applyEvidence(state, event, open, policy);
-      return;
-    case "closure":
-      applyClosure(state, event, open);
-      return;
-    default:
-  }
-}
-function applyBetweenRounds(state, event, policy) {
-  switch (event.kind) {
-    case "scope-open":
-      state.scope = event.scope;
-      state.round = 0;
-      state.max_rounds = policy.max_rounds;
-      state.covered_head = null;
-      state.full_seats = [];
-      state.approving = [];
-      state.capped = false;
-      state.extensions = 0;
-      state.theme_rounds = [];
-      for (const row of state.rows) {
-        row.escalate = null;
-        row.ruling = null;
-      }
-      return;
-    case "round-open":
-      state.open = { scope: event.scope, round: event.round, mode: event.mode, head: event.head, seats: [] };
-      if (event.mode === "import") {
-        state.imported = true;
-        return;
-      }
-      state.round = event.round;
-      if (event.max_rounds !== undefined)
-        state.max_rounds = Math.min(policy.max_rounds, event.max_rounds);
-      if (event.mode === "bounded")
-        state.bounded = true;
-      for (const row of state.rows)
-        row.votes = [];
-      return;
-    case "carry":
-      state.covered_head = event.head;
-      return;
-    case "response": {
-      const row = rowOf(state, event.id);
-      if (row === undefined)
-        return;
-      row.status = event.response === "fixed" ? "addressed" : "disputed";
-      row.claim = event.response === "dispute" ? event.claim ?? null : null;
-      row.evidence.push(...event.evidence ?? []);
-      return;
-    }
-    case "followup": {
-      const row = rowOf(state, event.id);
-      if (row !== undefined)
-        row.followup = event.ref;
-      return;
-    }
-    case "council":
-      state.council = event.record;
-      for (const ruling of event.rulings) {
-        const row = rowOf(state, ruling.id);
-        if (row === undefined)
-          continue;
-        row.ruling = ruling.choice;
-        if (ruling.choice === "follow-up")
-          defer(row, `council:${event.record}`);
-      }
-      return;
-    case "owner": {
-      const row = rowOf(state, event.id);
-      if (row === undefined)
-        return;
-      row.status = event.status;
-      row.disposition = `owner:${event.order}`;
-      row.escalate = null;
-      return;
-    }
-    case "extension":
-      state.extensions += 1;
-      return;
-    default:
-  }
-}
-function step(state, event, policy) {
-  const refused3 = refusal(state, event);
-  if (refused3 !== null)
-    return refused3;
-  if (state.open !== null && IN_ROUND.includes(event.kind))
-    applyInRound(state, event, state.open, policy);
-  else
-    applyBetweenRounds(state, event, policy);
-  return null;
-}
-function fold(events, policy) {
-  const state = initialState(policy);
-  events.forEach((event, index) => {
-    if (event.seq !== index + 1)
-      state.problems.push(`line ${index + 1}: seq is ${event.seq}`);
-    const refused3 = step(state, event, policy);
-    if (refused3 !== null)
-      state.problems.push(`line ${index + 1} (${event.kind}): ${refused3}`);
-  });
-  return state;
-}
-function card(row) {
-  const where = row.anchor.symbol === "" ? row.anchor.file : `${row.anchor.file} ${row.anchor.symbol}`;
-  const what = row.escalate === "design" ? `The theme of row ${row.id} (${row.category} in ${where}) was reopened in two consecutive rounds. Is the open finding a design decision for a follow-up, or a fix this pull request owes?` : `Row ${row.id} is still open at the round cap with a red reproduction. Does it go to a follow-up, or does this pull request owe the fix?`;
-  return {
-    id: row.id.toLowerCase(),
-    row: row.id,
-    theme: row.escalate === "design" ? row.theme : null,
-    question: `${what} Finding (${row.severity}, ${row.category}): ${row.text}`,
-    options: ["follow-up", "fix"],
-    approve: "follow-up"
-  };
-}
-function blockedAction(state, blocking, cap) {
-  const ids = blocking.map((row) => row.id).join(", ");
-  if (state.round < cap) {
-    const unanswered = blocking.some((row) => row.status === "open");
-    return unanswered ? { action: "fix", reason: `${ids} block and wait for the author's answer`, cards: [] } : { action: "closure-round", reason: `${ids} wait for a closure round`, cards: [] };
-  }
-  const eligible = blocking.filter((row) => row.escalate !== null && !row.always_block);
-  if (state.council === null && eligible.length > 0)
-    return {
-      action: "council",
-      reason: `${eligible.map((row) => row.id).join(", ")} block at the round cap: one council call`,
-      cards: eligible.map(card)
-    };
-  if (state.council !== null && !state.bounded && awaitsBoundedRound(state))
-    return { action: "bounded-closure", reason: `${ids} block after the council ruling: one bounded round`, cards: [] };
-  return { action: "owner-hold", reason: `${ids} block and no automatic step is left: the owner rules`, cards: [] };
-}
-function decide3(events, policy, context) {
-  const state = fold(events, policy);
-  const cap = roundCap(state);
-  const blocking = state.rows.filter(blocks);
-  const escalated = blocking.filter((row) => row.escalate !== null);
-  const unfiled = state.rows.filter((row) => row.status === "deferred" && row.followup === null);
-  const covered = state.covered_head !== null && state.covered_head === context.head;
-  const held = blocking.length > 0 ? "blocked" : "incomplete";
-  const result2 = (verdict, action, reasons, cards = []) => ({
-    verdict,
-    action,
-    reasons,
-    scope: state.scope,
-    round: state.round,
-    cap,
-    covered_head: state.covered_head,
-    blocking: blocking.map((row) => row.id),
-    escalate: escalated.map((row) => row.id),
-    cards,
-    followups_needed: unfiled.map((row) => row.id),
-    seats: covered ? [...state.full_seats] : []
-  });
-  if (state.scope > policy.max_scopes)
-    return result2(held, "captain-hold", [
-      `scope ${state.scope} is past the ${policy.max_scopes} a pull request may open: split or replan`
-    ]);
-  if (state.problems.length > 0 || context.integrity_failures.length > 0)
-    return result2(held, "repair", [...state.problems, ...context.integrity_failures]);
-  if (state.open !== null)
-    return result2(held, "close-round", [`round ${state.open.round} of scope ${state.open.scope} is open`]);
-  if (state.covered_head === null)
-    return result2(held, "review-round", [`no review round of scope ${state.scope} has closed`]);
-  if (blocking.length > 0) {
-    const next = blockedAction(state, blocking, cap);
-    return result2("blocked", next.action, [next.reason], next.cards);
-  }
-  if (!covered) {
-    return state.round < cap ? result2("incomplete", "closure-round", [
-      `the review covers ${state.covered_head}, not ${context.head}: the delta needs a closure pass or a carry`
-    ]) : result2("incomplete", "owner-hold", [
-      `the head moved to ${context.head} after the last round this scope may hold: an extension or a new scope is the owner's call`
-    ]);
-  }
-  const required = Math.max(1, context.seats_required);
-  if (state.full_seats.length < required)
-    return result2("incomplete", "repair", [
-      `round 1 of scope ${state.scope} sat ${state.full_seats.length} of ${required} required seats`
-    ]);
-  if (state.approving.length === 0)
-    return result2("incomplete", state.round < cap ? "closure-round" : "owner-hold", [
-      `no seat's latest verdict in scope ${state.scope} approves`
-    ]);
-  if (unfiled.length > 0)
-    return result2("incomplete", "file-follow-ups", [
-      `${unfiled.map((row) => row.id).join(", ")} are deferred with no follow-up reference`
-    ]);
-  if (context.evidence_missing.length > 0)
-    return result2("incomplete", "supply-evidence", [`missing at the head: ${context.evidence_missing.join(", ")}`]);
-  if (state.round >= state.max_rounds)
-    return result2("incomplete", "captain-hold", [
-      `round ${state.round} reached the ${state.max_rounds}-round cap: the change parks and is reported, never approved on its own`
-    ]);
-  return result2("approved", "none", []);
-}
-
 // src/review/delta.ts
 import { spawnSync as spawnSync11 } from "child_process";
 import { mkdtempSync as mkdtempSync8, rmSync as rmSync22 } from "fs";
 import { tmpdir as tmpdir6 } from "os";
-import { join as join67 } from "path";
+import { join as join68 } from "path";
 
 // src/review/scope.ts
-import { createHash as createHash25 } from "crypto";
+import { createHash as createHash26 } from "crypto";
 var MODE = /^(old mode|new mode|new file mode|deleted file mode) /;
 var GITLINK_MODE = / 160000$/;
 function readPatch(diff) {
-  const hash = createHash25("sha256");
+  const hash = createHash26("sha256");
   const counts = new Map;
   let lines = 0;
   let file = "";
@@ -59798,7 +60823,7 @@ function inspectMerges(repo, base2, previous, head) {
     pairs.push({ merge, ours: ours2, theirs });
   }
   if (pairs.length > 0) {
-    const home = mkdtempSync8(join67(tmpdir6(), "ak-review-"));
+    const home = mkdtempSync8(join68(tmpdir6(), "ak-review-"));
     try {
       const context = { ...resolveRunnerGit(repo), home };
       for (const { merge, ours: ours2, theirs } of pairs) {
@@ -59901,823 +60926,6 @@ function readDelta(repo, base2, previous, head) {
       changed_paths: empty ? [] : [...new Set([...visiblePaths, ...novelPaths])].toSorted()
     }
   };
-}
-
-// src/review/ledger.ts
-init_common_schema();
-var import__202017 = __toESM(require_2020(), 1);
-var import_ajv_formats5 = __toESM(require_dist(), 1);
-import { createHash as createHash26 } from "crypto";
-import { appendFileSync as appendFileSync4, existsSync as existsSync55, readFileSync as readFileSync51, realpathSync as realpathSync24, statSync as statSync27 } from "fs";
-import { join as join68, sep as sep10 } from "path";
-// schemas/review-ledger.schema.json
-var review_ledger_schema_default = {
-  $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: "https://agent-kit.local/schemas/review-ledger.schema.json",
-  title: "Review convergence ledger event",
-  description: "One line of a review convergence ledger: the append-only JSONL file `ak review ledger add` writes for one pull request (docs/decisions/0018-review-convergence.md). A line is never edited. A status change is a new line for the same finding id, and the current state of every finding is a fold over the lines, so two readers of the same file reach the same state and an interrupted write loses at most one line. `seq` counts lines from 1 with no gap, which is how a reader tells a torn line from a removed one. This is not the learning runtime's review ledger (review-event.schema.json), which records review comments after the fact. Field names follow finding.schema.json where the two describe the same thing: `severity`, `fingerprint`, `evidence`. The ledger is evidence a gate holds. Nothing in it grants authority, and `ak review decide` does not authenticate who appended a line.",
-  type: "object",
-  required: ["v", "seq", "kind"],
-  oneOf: [
-    { $ref: "#/$defs/scope-open" },
-    { $ref: "#/$defs/round-open" },
-    { $ref: "#/$defs/verdict" },
-    { $ref: "#/$defs/round-close" },
-    { $ref: "#/$defs/carry" },
-    { $ref: "#/$defs/finding" },
-    { $ref: "#/$defs/seat" },
-    { $ref: "#/$defs/repeat" },
-    { $ref: "#/$defs/flip" },
-    { $ref: "#/$defs/duplicate" },
-    { $ref: "#/$defs/response" },
-    { $ref: "#/$defs/evidence" },
-    { $ref: "#/$defs/closure" },
-    { $ref: "#/$defs/followup" },
-    { $ref: "#/$defs/council" },
-    { $ref: "#/$defs/owner" },
-    { $ref: "#/$defs/extension" }
-  ],
-  $defs: {
-    v: { description: "Ledger line format version.", const: 1 },
-    seq: { description: "Position of the line in the file, from 1, with no gap.", type: "integer", minimum: 1 },
-    finding_id: {
-      description: "Assigned by the tool in order of first report and stable for the life of the pull request.",
-      type: "string",
-      pattern: "^F[1-9][0-9]*$"
-    },
-    seat_id: {
-      description: "The seat that reported or ruled. `pipeline` names the delivery pipeline's Review, whose findings are imported in round 0 and which never rules.",
-      $ref: "common.schema.json#/$defs/kebab_id"
-    },
-    head: {
-      description: "The exact head a line was recorded against.",
-      $ref: "common.schema.json#/$defs/revision"
-    },
-    severity: {
-      description: "The same four values finding.schema.json uses. P0 is a wrong merge, data loss or a security defect. P1 is a defect in ordinary use. P2 is an edge case outside ordinary use. P3 is a note. P2 and P3 never block.",
-      enum: ["P0", "P1", "P2", "P3"]
-    },
-    category: {
-      description: "What kind of defect the finding claims. `security`, `destructive` and `data-loss` are the always-block classes, and only with a `risk` sentence.",
-      enum: ["correctness", "security", "destructive", "data-loss", "convention", "reuse", "test-gap", "docs"]
-    },
-    status: {
-      description: "`open`, `addressed` and `disputed` are unresolved. `closed`, `deferred`, `dropped` and `observation` are terminal until a reopen the engine admits.",
-      enum: ["open", "disputed", "addressed", "closed", "deferred", "dropped", "observation"]
-    },
-    risk: {
-      description: "What makes an always-block class concrete: the asset at risk and the action that harms it. A finding in one of those classes without this object is a form error and blocks only as an ordinary finding.",
-      type: "object",
-      additionalProperties: false,
-      required: ["asset", "action"],
-      properties: {
-        asset: { $ref: "common.schema.json#/$defs/nonempty_string" },
-        action: { $ref: "common.schema.json#/$defs/nonempty_string" }
-      }
-    },
-    anchor: {
-      description: "Where the finding sits, computed by the tool from the snapshot and never by the reviewer: the file, the enclosing symbol, the line at the head where the finding was first seen, and the digest of the symbol's body.",
-      type: "object",
-      additionalProperties: false,
-      required: ["file", "symbol", "line", "blob"],
-      properties: {
-        file: { $ref: "common.schema.json#/$defs/repo_path" },
-        symbol: {
-          description: "Empty when the line has no enclosing symbol or no snapshot was given.",
-          type: "string"
-        },
-        line: { type: "integer", minimum: 1 },
-        blob: { $ref: "common.schema.json#/$defs/hash" }
-      }
-    },
-    evidence_item: {
-      description: "One piece of evidence for or against a finding. A `repro` is a reviewer's test or command that a worker ran: `exit` is its exit status at `head`, and `base_exit` is its exit status at the merge base. Red at the head and green at the base is an introduced defect. Red at both is pre-existing. `red-green` is the author's test, red before the fix and green after. `reading` is an argument from a file and line. `council` is a council record.",
-      type: "object",
-      additionalProperties: false,
-      required: ["kind", "ref", "head", "sha256"],
-      properties: {
-        kind: { enum: ["repro", "red-green", "reading", "council"] },
-        ref: { $ref: "common.schema.json#/$defs/nonempty_string" },
-        head: { $ref: "#/$defs/head" },
-        exit: { type: "integer", minimum: 0 },
-        base_exit: { type: "integer", minimum: 0 },
-        sha256: { $ref: "common.schema.json#/$defs/hash" }
-      },
-      if: { properties: { kind: { const: "repro" } } },
-      then: { required: ["exit", "base_exit"] }
-    },
-    "scope-open": {
-      description: "A full re-review trigger fired: a new review scope starts at round 1. Rows stay and earlier approvals no longer count. A pull request may open one new scope; a further one holds it for a split-or-replan decision.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "scope", "trigger", "head"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "scope-open" },
-        scope: { type: "integer", minimum: 2 },
-        trigger: {
-          enum: [
-            "large-rebase",
-            "path-identity",
-            "risk-tier-rise",
-            "surface-changed",
-            "scope-growth",
-            "requirement-change"
-          ]
-        },
-        head: { $ref: "#/$defs/head" }
-      }
-    },
-    "round-open": {
-      description: "A review round starts at `head`. Round 0 is the import of the delivery pipeline's findings. Round 1 is the one full review of a scope. Later rounds are closure rounds, up to the cap. A `bounded` round is the one closure round a council ruling may order after the cap.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "scope", "round", "mode", "head"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "round-open" },
-        scope: { type: "integer", minimum: 1 },
-        round: { type: "integer", minimum: 0 },
-        mode: { enum: ["import", "full", "closure", "bounded"] },
-        head: { $ref: "#/$defs/head" },
-        max_rounds: {
-          description: "Only on round 1 of a scope: the scope's round cap, when it is lower than the policy's. Nothing raises the cap.",
-          enum: [2, 3]
-        }
-      }
-    },
-    verdict: {
-      description: "A seat delivered its review in the open round. `word` is the seat's own verdict word. It alone never makes the verdict `blocked`: only ledger rows block. Approval needs at least one seat whose latest verdict in the scope is `approve`.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "seat", "word"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "verdict" },
-        seat: { $ref: "#/$defs/seat_id" },
-        word: { enum: ["approve", "block"] }
-      }
-    },
-    "round-close": {
-      description: "The open round's batch is complete. The engine applies the closure rules and, at the cap, the cap outcomes when it reads this line. `anchors` carries the digest of each listed row's symbol body at this round's head, which is what a later reopen is compared with.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "round-close" },
-        anchors: {
-          type: "array",
-          items: {
-            type: "object",
-            additionalProperties: false,
-            required: ["id", "blob"],
-            properties: {
-              id: { $ref: "#/$defs/finding_id" },
-              blob: { $ref: "common.schema.json#/$defs/hash" }
-            }
-          }
-        }
-      }
-    },
-    carry: {
-      description: "The head moved with an empty delta by patch id. No seat is called and the earlier review carries to `head`.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "head"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "carry" },
-        head: { $ref: "#/$defs/head" }
-      }
-    },
-    finding: {
-      description: "A finding seen for the first time. `fingerprint` is sha256 over category, file, symbol and cause key, and `theme` is sha256 over category, file and symbol. Neither has a line number, so moved code neither duplicates nor hides a finding. `in_scope` says whether the finding sits inside the delta scope of its round; it is true in a full round. `rule` cites the project rule a `convention` finding rests on. `candidates` lists earlier rows with the same theme and a different fingerprint. `status` and `disposition` are set only on an imported pipeline finding.",
-      type: "object",
-      additionalProperties: false,
-      required: [
-        "v",
-        "seq",
-        "kind",
-        "id",
-        "fingerprint",
-        "theme",
-        "anchor",
-        "severity",
-        "category",
-        "origin",
-        "seat",
-        "first_seen_head",
-        "first_seen_scope",
-        "first_seen_round",
-        "cause_key",
-        "text",
-        "in_scope"
-      ],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "finding" },
-        id: { $ref: "#/$defs/finding_id" },
-        fingerprint: { $ref: "common.schema.json#/$defs/hash" },
-        theme: { $ref: "common.schema.json#/$defs/hash" },
-        anchor: { $ref: "#/$defs/anchor" },
-        severity: { $ref: "#/$defs/severity" },
-        category: { $ref: "#/$defs/category" },
-        origin: { enum: ["introduced", "pre-existing"] },
-        seat: { $ref: "#/$defs/seat_id" },
-        first_seen_head: { $ref: "#/$defs/head" },
-        first_seen_scope: { type: "integer", minimum: 1 },
-        first_seen_round: { type: "integer", minimum: 0 },
-        cause_key: { $ref: "common.schema.json#/$defs/kebab_id" },
-        text: { $ref: "common.schema.json#/$defs/nonempty_string" },
-        suggested_fix: { $ref: "common.schema.json#/$defs/nonempty_string" },
-        in_scope: { type: "boolean" },
-        risk: { $ref: "#/$defs/risk" },
-        rule: { $ref: "common.schema.json#/$defs/nonempty_string" },
-        candidates: { type: "array", items: { $ref: "#/$defs/finding_id" } },
-        status: { enum: ["closed", "deferred", "dropped", "observation"] },
-        disposition: { $ref: "common.schema.json#/$defs/nonempty_string" }
-      }
-    },
-    seat: {
-      description: "Another seat reported the fingerprint of an unresolved row. The seat joins the row's holders and no new id is assigned.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "id", "seat"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "seat" },
-        id: { $ref: "#/$defs/finding_id" },
-        seat: { $ref: "#/$defs/seat_id" }
-      }
-    },
-    repeat: {
-      description: "A seat reported the fingerprint of a row that is already terminal. The report is not shown to the author. `blob` is the digest of the symbol body at this round's head. The engine reopens the row only when that digest differs from the one recorded when the row was closed and the report is inside the delta scope, or when an always-block class is newly made concrete by `risk`.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "id", "seat", "in_scope"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "repeat" },
-        id: { $ref: "#/$defs/finding_id" },
-        seat: { $ref: "#/$defs/seat_id" },
-        blob: { $ref: "common.schema.json#/$defs/hash" },
-        in_scope: { type: "boolean" },
-        risk: { $ref: "#/$defs/risk" }
-      }
-    },
-    flip: {
-      description: "A seat tried to change a terminal row's status with no change in its anchor and no new evidence. The attempt was rejected. The line is a record for the metrics and changes no state.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "id", "seat", "reason"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "flip" },
-        id: { $ref: "#/$defs/finding_id" },
-        seat: { $ref: "#/$defs/seat_id" },
-        reason: { $ref: "common.schema.json#/$defs/nonempty_string" }
-      }
-    },
-    duplicate: {
-      description: "A judgment made outside the engine that row `id` reports the same defect as the earlier row `of`. The later row is dropped and its report counts as a report of the earlier one. Absent this line two candidate rows stay separate.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "id", "of"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "duplicate" },
-        id: { $ref: "#/$defs/finding_id" },
-        of: { $ref: "#/$defs/finding_id" }
-      }
-    },
-    response: {
-      description: "The author's answer to an unresolved row: `fixed`, normally with a red-green pair, or `dispute` with a claim and a reason. The author never closes a row.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "id", "response"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "response" },
-        id: { $ref: "#/$defs/finding_id" },
-        response: { enum: ["fixed", "dispute"] },
-        claim: {
-          description: "What a dispute asserts. Seats that agree drop the row under this disposition, or defer it when the claim is `follow-up`.",
-          enum: ["unsupported", "pre-existing", "out-of-scope", "follow-up"]
-        },
-        reason: { $ref: "common.schema.json#/$defs/nonempty_string" },
-        evidence: { type: "array", items: { $ref: "#/$defs/evidence_item" } }
-      },
-      if: { properties: { response: { const: "dispute" } } },
-      then: { required: ["claim", "reason"] }
-    },
-    evidence: {
-      description: "Evidence attached to a row inside a round. A `repro` that is red at the head and green at the merge base keeps or makes the row open. A row with a red `repro` closes when a later `repro` line is green.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "id", "evidence"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "evidence" },
-        id: { $ref: "#/$defs/finding_id" },
-        evidence: { $ref: "#/$defs/evidence_item" }
-      }
-    },
-    closure: {
-      description: "A seat's closure answer for one row in the open round. On a disputed row `addressed` means the seat agrees with the author.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "id", "seat", "vote"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "closure" },
-        id: { $ref: "#/$defs/finding_id" },
-        seat: { $ref: "#/$defs/seat_id" },
-        vote: { enum: ["addressed", "not-addressed"] },
-        location: {
-          description: "The file and line in the delta the seat points at.",
-          $ref: "common.schema.json#/$defs/nonempty_string"
-        }
-      }
-    },
-    followup: {
-      description: "The follow-up filed for a row. Every deferred row needs one before the engine approves.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "id", "ref"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "followup" },
-        id: { $ref: "#/$defs/finding_id" },
-        ref: { $ref: "common.schema.json#/$defs/nonempty_string" }
-      }
-    },
-    council: {
-      description: "The one council call a pull request gets at the cap. `record` is the digest of the council record. A `follow-up` ruling defers the row. `fix` and `escalate` leave it open for one bounded closure round. Always-block rows are never on a council card.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "record", "rulings"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "council" },
-        record: { $ref: "common.schema.json#/$defs/hash" },
-        rulings: {
-          type: "array",
-          minItems: 1,
-          items: {
-            type: "object",
-            additionalProperties: false,
-            required: ["id", "choice"],
-            properties: {
-              id: { $ref: "#/$defs/finding_id" },
-              choice: { enum: ["follow-up", "fix", "escalate"] }
-            }
-          }
-        }
-      }
-    },
-    owner: {
-      description: "An owner's ruling on one row, recorded with the order it came in. Whoever appends the line attests the order; the ledger does not prove it.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "order", "id", "status"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "owner" },
-        order: { $ref: "common.schema.json#/$defs/nonempty_string" },
-        id: { $ref: "#/$defs/finding_id" },
-        status: { enum: ["closed", "deferred", "dropped"] }
-      }
-    },
-    extension: {
-      description: "A human-authorized extension: one extra closure round past the cap in the current scope, recorded with the order it came in. Whoever appends the line attests the order.",
-      type: "object",
-      additionalProperties: false,
-      required: ["v", "seq", "kind", "order"],
-      properties: {
-        v: { $ref: "#/$defs/v" },
-        seq: { $ref: "#/$defs/seq" },
-        kind: { const: "extension" },
-        order: { $ref: "common.schema.json#/$defs/nonempty_string" }
-      }
-    },
-    finding_report: {
-      description: "What `ak review ledger add` takes for a finding a seat reported. The tool assigns the id, computes the fingerprint, the theme and the anchor, and decides whether the report is a new row, a second seat on an unresolved row or a repeat of a terminal one. `symbol` and `blob` are read only when no snapshot is given. `in_scope` defaults to true.",
-      type: "object",
-      additionalProperties: false,
-      required: ["kind", "seat", "severity", "category", "origin", "file", "line", "cause_key", "text"],
-      properties: {
-        kind: { const: "finding" },
-        seat: { $ref: "#/$defs/seat_id" },
-        severity: { $ref: "#/$defs/severity" },
-        category: { $ref: "#/$defs/category" },
-        origin: { enum: ["introduced", "pre-existing"] },
-        file: { $ref: "common.schema.json#/$defs/repo_path" },
-        line: { type: "integer", minimum: 1 },
-        symbol: { type: "string" },
-        blob: { $ref: "common.schema.json#/$defs/hash" },
-        cause_key: { $ref: "common.schema.json#/$defs/kebab_id" },
-        text: { $ref: "common.schema.json#/$defs/nonempty_string" },
-        suggested_fix: { $ref: "common.schema.json#/$defs/nonempty_string" },
-        in_scope: { type: "boolean" },
-        risk: { $ref: "#/$defs/risk" },
-        rule: { $ref: "common.schema.json#/$defs/nonempty_string" },
-        status: { enum: ["closed", "deferred", "dropped", "observation"] },
-        disposition: { $ref: "common.schema.json#/$defs/nonempty_string" }
-      }
-    }
-  }
-};
-
-// src/review/ledger.ts
-var SCHEMA_ID = review_ledger_schema_default.$id;
-function sha2564(text5) {
-  return `sha256:${createHash26("sha256").update(text5).digest("hex")}`;
-}
-function fingerprint(category, file, symbol, causeKey) {
-  return sha2564(JSON.stringify([category, file, symbol, causeKey]));
-}
-function themeOf(category, file, symbol) {
-  return sha2564(JSON.stringify([category, file, symbol]));
-}
-var compiled2;
-function guards() {
-  if (compiled2 !== undefined)
-    return compiled2;
-  const ajv9 = new import__202017.default({ strict: false, allErrors: true, validateFormats: true });
-  import_ajv_formats5.default(ajv9);
-  ajv9.addSchema(common_schema_default);
-  const event = ajv9.compile(review_ledger_schema_default);
-  compiled2 = {
-    event,
-    report: ajv9.compile({ $ref: `${SCHEMA_ID}#/$defs/finding_report` }),
-    item: ajv9.compile({ type: "object", required: ["kind"], properties: { kind: { type: "string" } } }),
-    roundOpen: ajv9.compile({
-      type: "object",
-      additionalProperties: false,
-      required: ["kind", "head"],
-      properties: {
-        kind: { const: "round-open" },
-        head: { type: "string" },
-        mode: { enum: ["import", "full", "closure", "bounded"] },
-        max_rounds: { type: "integer" }
-      }
-    }),
-    roundClose: ajv9.compile({
-      type: "object",
-      additionalProperties: false,
-      required: ["kind"],
-      properties: {
-        kind: { const: "round-close" },
-        anchors: { $ref: `${SCHEMA_ID}#/$defs/round-close/properties/anchors` }
-      }
-    }),
-    byKind: (kind2) => (kind2 in review_ledger_schema_default.$defs) ? ajv9.getSchema(`${SCHEMA_ID}#/$defs/${kind2}`) : undefined
-  };
-  return compiled2;
-}
-function detail(errors2) {
-  return (errors2 ?? []).slice(0, 4).map((error2) => `${error2.instancePath === "" ? "the line" : error2.instancePath} ${error2.message ?? "is invalid"}`).join("; ");
-}
-function isLedgerEvent(value) {
-  return guards().event(value);
-}
-function eventProblem(kind2, value) {
-  const validate2 = guards().byKind(kind2);
-  if (validate2 === undefined)
-    return `no ledger line has kind ${JSON.stringify(kind2)}`;
-  return validate2(value) ? "does not match the ledger line schema" : detail(validate2.errors);
-}
-var CODE_SYMBOL = /^[A-Za-z_$]/;
-var HEADING = /^#{1,6}\s/;
-var WORD = /[A-Za-z_$][\w$]*/g;
-var KEYWORDS2 = new Set([
-  "export",
-  "default",
-  "async",
-  "function",
-  "class",
-  "const",
-  "let",
-  "var",
-  "static",
-  "public",
-  "private",
-  "protected",
-  "interface",
-  "type",
-  "enum",
-  "abstract",
-  "declare",
-  "def",
-  "func",
-  "fn",
-  "pub"
-]);
-function startsSymbol(file, line) {
-  return file.endsWith(".md") ? HEADING.test(line) : CODE_SYMBOL.test(line);
-}
-function symbolName(file, line) {
-  if (file.endsWith(".md"))
-    return line.replace(/^#+\s*/, "").trim();
-  return (line.match(WORD) ?? []).find((word) => !KEYWORDS2.has(word)) ?? "";
-}
-function symbolsOf(file, text5) {
-  const lines = text5.split(`
-`);
-  const spans = [{ name: "", start: 0, end: lines.length }];
-  lines.forEach((line, index) => {
-    if (!startsSymbol(file, line))
-      return;
-    const last = spans.at(-1);
-    if (last !== undefined)
-      last.end = index;
-    spans.push({ name: symbolName(file, line), start: index, end: lines.length });
-  });
-  return spans;
-}
-function bodyBlob(text5, span2) {
-  return sha2564(text5.split(`
-`).slice(span2.start, span2.end).join(`
-`));
-}
-function anchorAt(file, text5, line) {
-  const spans = symbolsOf(file, text5);
-  const index = Math.max(0, line - 1);
-  const span2 = spans.findLast((candidate) => candidate.start <= index) ?? spans[0];
-  if (span2 === undefined)
-    return { symbol: "", blob: sha2564("") };
-  return { symbol: span2.name, blob: bodyBlob(text5, span2) };
-}
-function blobOf(file, text5, symbol) {
-  const span2 = symbolsOf(file, text5).find((candidate) => candidate.name === symbol);
-  return span2 === undefined ? null : bodyBlob(text5, span2);
-}
-function snapshotText(snapshot, file) {
-  const root = realpathSync24(snapshot);
-  const target = join68(root, file);
-  if (!existsSync55(target))
-    return null;
-  const real2 = realpathSync24(target);
-  if (!real2.startsWith(`${root}${sep10}`))
-    throw new Error(`${file} resolves outside the snapshot`);
-  return statSync27(real2).isFile() ? readFileSync51(real2, "utf8") : null;
-}
-function anchorOf(report, snapshot) {
-  if (snapshot === undefined)
-    return { file: report.file, symbol: report.symbol ?? "", line: report.line, blob: report.blob ?? sha2564("") };
-  const text5 = snapshotText(snapshot, report.file) ?? "";
-  return { file: report.file, line: report.line, ...anchorAt(report.file, text5, report.line) };
-}
-function readLedger(path) {
-  if (!existsSync55(path))
-    return { events: [], torn: 0, unterminated: false, sha256: sha2564("") };
-  const text5 = readFileSync51(path, "utf8");
-  const events = [];
-  let torn = 0;
-  text5.split(`
-`).forEach((line, index) => {
-    if (line.trim() === "")
-      return;
-    let value;
-    try {
-      value = JSON.parse(line);
-    } catch {
-      torn += 1;
-      return;
-    }
-    if (!isLedgerEvent(value))
-      throw new Error(`${path}:${index + 1}: not a ledger line`);
-    if (value.seq !== events.length + 1)
-      throw new Error(`${path}:${index + 1}: seq is ${value.seq} and the next line is ${events.length + 1}`);
-    events.push(value);
-  });
-  return { events, torn, unterminated: text5 !== "" && !text5.endsWith(`
-`), sha256: sha2564(text5) };
-}
-function appendLedger(path, events, unterminated) {
-  if (events.length === 0)
-    return;
-  const lines = events.map((event) => `${JSON.stringify(event)}
-`).join("");
-  appendFileSync4(path, `${unterminated ? `
-` : ""}${lines}`, { mode: 384 });
-}
-function admit2(adding, input, kind2, candidate) {
-  if (!guards().event(candidate))
-    throw new Error(`input ${input} (${kind2}): ${eventProblem(kind2, candidate)}`);
-  const refused3 = step(adding.state, candidate, adding.options.policy);
-  if (refused3 !== null)
-    throw new Error(`input ${input} (${kind2}): ${refused3}`);
-  adding.seq += 1;
-  adding.appended.push(candidate);
-  return candidate;
-}
-function numbered(adding, rest) {
-  return { v: 1, seq: adding.seq + 1, ...rest };
-}
-function openRound(adding, input, kind2) {
-  if (adding.state.open === null)
-    throw new Error(`input ${input} (${kind2}): no round is open`);
-  return adding.state.open;
-}
-function knownRow(adding, input, row, report, anchor) {
-  if (isUnresolved(row) || row.status === "observation" && row.seats.every((seat2) => seat2 === PIPELINE_SEAT)) {
-    if (row.seats.includes(report.seat))
-      return {
-        input,
-        kind: "finding",
-        lines: [],
-        id: row.id,
-        status: row.status,
-        note: "already reported by this seat"
-      };
-    admit2(adding, input, "seat", numbered(adding, { kind: "seat", id: row.id, seat: report.seat }));
-    return { input, kind: "finding", lines: ["seat"], id: row.id, status: row.status };
-  }
-  const reopened = row.reopened;
-  const repeat = numbered(adding, {
-    kind: "repeat",
-    id: row.id,
-    seat: report.seat,
-    in_scope: report.in_scope ?? true
-  });
-  if (adding.options.snapshot !== undefined || report.blob !== undefined)
-    repeat.blob = anchor.blob;
-  if (report.risk !== undefined)
-    repeat.risk = report.risk;
-  admit2(adding, input, "repeat", repeat);
-  if (row.reopened > reopened)
-    return { input, kind: "finding", lines: ["repeat"], id: row.id, status: row.status, note: "reopened" };
-  const flip = numbered(adding, {
-    kind: "flip",
-    id: row.id,
-    seat: report.seat,
-    reason: "no change in the anchor and no new evidence"
-  });
-  admit2(adding, input, "flip", flip);
-  return {
-    input,
-    kind: "finding",
-    lines: ["repeat", "flip"],
-    id: row.id,
-    status: row.status,
-    note: "repeat of a terminal row: not shown to the author"
-  };
-}
-function addFinding(adding, input, item) {
-  const report = item;
-  const validate2 = guards().report;
-  if (!validate2(report))
-    throw new Error(`input ${input} (finding): ${detail(validate2.errors)}`);
-  const open = openRound(adding, input, "finding");
-  const anchor = anchorOf(report, adding.options.snapshot);
-  const print = fingerprint(report.category, report.file, anchor.symbol, report.cause_key);
-  const known = adding.state.rows.find((row2) => row2.fingerprint === print);
-  if (known !== undefined)
-    return knownRow(adding, input, known, report, anchor);
-  const theme = themeOf(report.category, report.file, anchor.symbol);
-  const candidates = adding.state.rows.filter((row2) => row2.theme === theme).map((row2) => row2.id);
-  const id = `F${adding.state.rows.length + 1}`;
-  const line = numbered(adding, {
-    kind: "finding",
-    id,
-    fingerprint: print,
-    theme,
-    anchor,
-    severity: report.severity,
-    category: report.category,
-    origin: report.origin,
-    seat: report.seat,
-    first_seen_head: open.head,
-    first_seen_scope: open.scope,
-    first_seen_round: open.round,
-    cause_key: report.cause_key,
-    text: report.text,
-    in_scope: open.mode === "full" || (report.in_scope ?? true)
-  });
-  if (report.suggested_fix !== undefined)
-    line.suggested_fix = report.suggested_fix;
-  if (report.risk !== undefined)
-    line.risk = report.risk;
-  if (report.rule !== undefined)
-    line.rule = report.rule;
-  if (candidates.length > 0)
-    line.candidates = candidates;
-  if (report.status !== undefined)
-    line.status = report.status;
-  if (report.disposition !== undefined)
-    line.disposition = report.disposition;
-  admit2(adding, input, "finding", line);
-  const outcome = { input, kind: "finding", lines: ["finding"], id };
-  const row = adding.state.rows.at(-1);
-  if (row !== undefined)
-    outcome.status = row.status;
-  if (candidates.length > 0)
-    outcome.candidates = candidates;
-  return outcome;
-}
-function nextMode(state) {
-  if (state.round === 0)
-    return "full";
-  return state.round < roundCap(state) || state.council === null ? "closure" : "bounded";
-}
-function addRoundOpen(adding, input, item) {
-  const given = item;
-  const validate2 = guards().roundOpen;
-  if (!validate2(given))
-    throw new Error(`input ${input} (round-open): ${detail(validate2.errors)}`);
-  const mode = given.mode ?? nextMode(adding.state);
-  const cap = given.max_rounds ?? adding.options.maxRounds;
-  const line = numbered(adding, {
-    kind: "round-open",
-    scope: adding.state.scope,
-    round: mode === "import" ? 0 : adding.state.round + 1,
-    mode,
-    head: given.head
-  });
-  if (mode === "full" && cap !== undefined)
-    line.max_rounds = cap;
-  admit2(adding, input, "round-open", line);
-  return { input, kind: "round-open", lines: ["round-open"] };
-}
-function closeAnchors(adding) {
-  const snapshot = adding.options.snapshot;
-  if (snapshot === undefined)
-    return [];
-  const anchors = [];
-  for (const row of adding.state.rows) {
-    const text5 = snapshotText(snapshot, row.anchor.file);
-    const blob = text5 === null ? null : blobOf(row.anchor.file, text5, row.anchor.symbol);
-    if (blob !== null)
-      anchors.push({ id: row.id, blob });
-  }
-  return anchors;
-}
-function addRoundClose(adding, input, item) {
-  const given = item;
-  const validate2 = guards().roundClose;
-  if (!validate2(given))
-    throw new Error(`input ${input} (round-close): ${detail(validate2.errors)}`);
-  const anchors = given.anchors ?? closeAnchors(adding);
-  const line = numbered(adding, { kind: "round-close" });
-  if (anchors.length > 0)
-    line.anchors = anchors;
-  admit2(adding, input, "round-close", line);
-  return { input, kind: "round-close", lines: ["round-close"] };
-}
-var COMPUTED = new Set(["seat", "repeat", "flip"]);
-function addOne(adding, input, item) {
-  if (item.kind === "finding")
-    return addFinding(adding, input, item);
-  if (item.kind === "round-open")
-    return addRoundOpen(adding, input, item);
-  if (item.kind === "round-close")
-    return addRoundClose(adding, input, item);
-  if (COMPUTED.has(item.kind))
-    throw new Error(`input ${input} (${item.kind}): the tool writes this line from a finding report`);
-  const candidate = item.kind === "scope-open" ? numbered(adding, { ...item, scope: adding.state.scope + 1 }) : numbered(adding, { ...item });
-  const line = admit2(adding, input, item.kind, candidate);
-  const outcome = { input, kind: item.kind, lines: [line.kind] };
-  if ("id" in line)
-    outcome.id = line.id;
-  return outcome;
-}
-function parseInput(text5) {
-  const value = JSON.parse(text5);
-  const list3 = Array.isArray(value) ? value : [value];
-  const validate2 = guards().item;
-  return list3.map((entry, index) => {
-    if (!validate2(entry))
-      throw new Error(`input ${index + 1}: an object with a kind is expected`);
-    if ("v" in entry || "seq" in entry)
-      throw new Error(`input ${index + 1}: the tool numbers the lines`);
-    return entry;
-  });
-}
-function addEvents(existing, items2, options2) {
-  const state = fold(existing, options2.policy);
-  if (state.problems.length > 0)
-    throw new Error(`the ledger has refused lines: ${state.problems.join("; ")}`);
-  const adding = { state, seq: existing.length, appended: [], options: options2 };
-  const outcomes = items2.map((item, index) => addOne(adding, index + 1, item));
-  return { appended: adding.appended, outcomes };
 }
 
 // src/review/cli.ts
@@ -61097,7 +61305,7 @@ function fileDigest(flags, name) {
     return null;
   if (!existsSync56(path))
     throw new UsageError(`${name} ${path} does not exist`);
-  return sha2564(readFileSync52(path));
+  return sha2562(readFileSync52(path));
 }
 function requireAgain(flags, name, held) {
   if (held !== null && flags.one.get(name) === undefined)
@@ -61513,7 +61721,7 @@ function settleClaim(claim4, state, trace2, now = Date.now) {
 // src/semantic-lint/input.ts
 init_proc();
 import { lstatSync as lstatSync10, readFileSync as readFileSync55, realpathSync as realpathSync25 } from "fs";
-import { isAbsolute as isAbsolute20, join as join71, relative as relative18, resolve as resolve26 } from "path";
+import { isAbsolute as isAbsolute21, join as join71, relative as relative18, resolve as resolve26 } from "path";
 var EXCLUDED_PATH = /(?:^|\/)(?:\.[^/]+|node_modules|dist|provenance|research|fixtures?|vendor|coverage|logs?|private|secrets?)(?:\/|$)|(?:^|[/. _-])(?:credentials?|secrets?|tokens?|id_rsa|id_ed25519)(?:[/. _-]|$)|\.(?:env|pem|key|p12|pfx|lock)$/i;
 var SECRET_CONTENT = /-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:^|[^A-Za-z0-9_$])["']?[A-Za-z0-9_$-]*(?:api[_-]?key|access[_-]?(?:token|key)|client[_-]?secret|secret|private[_-]?key|token|password|authorization)[A-Za-z0-9_$-]*["']?\s*[=:]\s*["']?[^\s"']{4,}|\b(?:sk-[A-Za-z0-9_-]{16,}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{35}|AKIA[A-Z0-9]{16})|:\/\/[^/\s:@]+:[^/\s@]+@/i;
 var TEXT_FILE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|sh|md|txt|ya?ml|json|java|swift|kt|cs|c|h|cpp)$/i;
@@ -61552,7 +61760,7 @@ function collectInput(cwd) {
       try {
         const stat = lstatSync10(absolute);
         const rel = relative18(root, realpathSync25(absolute));
-        if (stat.isSymbolicLink() || rel.startsWith("..") || isAbsolute20(rel) || !stat.isFile())
+        if (stat.isSymbolicLink() || rel.startsWith("..") || isAbsolute21(rel) || !stat.isFile())
           reason2 = "symlink";
         else if (input.files.length >= 32 || stat.size > 16384 || bytes + stat.size + Buffer.byteLength(path) + 64 > 49152)
           reason2 = "size-limit";
@@ -62174,7 +62382,7 @@ function checkLinearis(root, backend) {
 async function manifest(host, root = ROOT, timeoutMs = FETCH_TIMEOUT_MS) {
   const suffix = `dist/${host}/.${host === "codex" ? "codex" : "claude"}-plugin/plugin.json`;
   try {
-    if (isAbsolute21(root)) {
+    if (isAbsolute22(root)) {
       const value = parseJson4(readFileSync57(join75(root, suffix), "utf8"), validManifest);
       return { value, failure: value ? undefined : { reason: "invalid" } };
     } else {
@@ -62188,7 +62396,7 @@ async function manifest(host, root = ROOT, timeoutMs = FETCH_TIMEOUT_MS) {
       return { value, failure: value ? undefined : { reason: "invalid" } };
     }
   } catch {
-    return { value: null, failure: { reason: isAbsolute21(root) ? "missing" : "network" } };
+    return { value: null, failure: { reason: isAbsolute22(root) ? "missing" : "network" } };
   }
 }
 function checkSemanticLint(keyFile, flag3) {
@@ -62274,7 +62482,7 @@ async function maintenanceCommandNotice() {
     return null;
   try {
     const current2 = readFileSync57(path, "utf8");
-    const published = isAbsolute21(ROOT) ? readFileSync57(join75(ROOT, "dist/claude-code/bin/ak"), "utf8") : await (async () => {
+    const published = isAbsolute22(ROOT) ? readFileSync57(join75(ROOT, "dist/claude-code/bin/ak"), "utf8") : await (async () => {
       const response = await fetch(`${ROOT}/dist/claude-code/bin/ak`, {
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
       });
