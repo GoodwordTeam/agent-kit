@@ -367,6 +367,10 @@ export class Runner {
   }
 
   private governingProcedure(): ProcedureIdentity {
+    // Cursor's bundle keeps bin/ak, skills and policies under `.cursor/`, the kit root, and ships its
+    // manifest beside that directory (`relocateForHost`), so only there is the manifest a sibling.
+    const cursorManifest =
+      basename(this.kitRoot) === ".cursor" ? [join(this.kitRoot, "..", ".cursor-plugin/plugin.json")] : [];
     const manifestPath = [
       "package.json",
       ".codex-plugin/plugin.json",
@@ -375,13 +379,31 @@ export class Runner {
       ".factory-plugin/plugin.json",
     ]
       .map((path) => join(this.kitRoot, path))
+      .concat(cursorManifest)
       .find((path) => existsSync(path));
     if (manifestPath === undefined) throw new Error("recorded bundle version is unavailable");
-    const manifest: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+    // The Cursor manifest is read at the canonical path its check approved, so nothing resolves it twice.
+    const readPath = cursorManifest.includes(manifestPath) ? this.trustInstalledManifest(manifestPath) : manifestPath;
+    const manifest: unknown = JSON.parse(readFileSync(readPath, "utf8"));
     if (!isVersionManifest(manifest)) throw new Error("recorded bundle version is invalid");
     const files = ["skills/autopilot/SKILL.md", "skills/autopilot/references/checkpoints.md"];
     const bytes = files.map((file) => `${file}\0${readFileSync(join(this.kitRoot, file), "utf8")}`).join("\0");
     return { bundle_version: manifest.version, hash: `sha256:${sha256Hex(bytes)}` };
+  }
+
+  /**
+   * The Cursor manifest is the one version source outside the kit root, so it gets the kit root's
+   * checks: its canonical path is not worker-writable, not in the shared git directory, and inside the
+   * installation that holds the kit root. It returns that canonical path, which is the one to read.
+   */
+  private trustInstalledManifest(path: string): string {
+    const real = realpathSync(path);
+    if (inside(real, this.workerRoot)) throw new Error("runner bundle manifest is worker-writable");
+    if (this.sharedGitDir !== null && inside(real, this.sharedGitDir))
+      throw new Error("runner bundle manifest cannot use the shared git common directory");
+    if (!inside(real, dirname(this.kitRoot)))
+      throw new Error("runner bundle manifest is outside the bundle installation");
+    return real;
   }
 
   private load(id: string): Run {
