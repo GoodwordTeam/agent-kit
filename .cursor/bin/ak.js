@@ -45529,6 +45529,14 @@ var markdownText = (value) => htmlText(value.replaceAll(/[\r\n]+/g, " ")).replac
 function renderReviewerEvidence(bundle) {
   const sections2 = [
     {
+      heading: "Formal pilot",
+      lines: bundle.formal_pilot === undefined ? [] : [
+        `Supplied checker completion: ${bundle.formal_pilot.completed ? "complete" : "incomplete"}`,
+        `Recorded production replay: ${bundle.formal_pilot.implementation_matches === undefined ? "unavailable" : bundle.formal_pilot.implementation_matches ? "matches model fixtures" : "differs from model fixtures"}`,
+        bundle.formal_pilot.scope
+      ]
+    },
+    {
       heading: "Subject",
       lines: [
         ...bundle.source === undefined ? [] : [`Revision ${bundle.source.revision}`, `Working tree ${bundle.source.diff_hash}`],
@@ -45595,6 +45603,7 @@ var digest2 = (bytes) => `sha256:${createHash14("sha256").update(bytes).digest("
 var EXTENSIONS = new Map([
   ["ticket", "json"],
   ["review-ledger", "jsonl"],
+  ["formal-pilot", "json"],
   ["receipt", "json"],
   ["result", "json"],
   ["baseline-result", "json"],
@@ -45663,6 +45672,17 @@ function writeReviewerEvidence(directory, input) {
     "Lifecycle attestations depend on supervisor control of runner state. Content hashes identify bytes.",
     "This bundle describes the local ship decision. Deployment, publication and uncaptured artifacts are unavailable."
   ];
+  let formalPilot;
+  if (input.formalPilot !== undefined) {
+    const { bytes, completed, implementationMatches } = input.formalPilot;
+    formalPilot = {
+      completed,
+      scope: "bounded model only",
+      implementation_matches: implementationMatches,
+      artifact: addArtifact("formal-pilot", digest2(bytes), bytes)
+    };
+    limitations.push("The supplied formal pilot is contextual evidence. It neither proves the implementation nor changes ship eligibility.");
+  }
   const reviewLedger2 = input.reviewLedger;
   const ledgerArtifact = reviewLedger2 === undefined ? undefined : addArtifact("review-ledger", reviewLedger2.sha256, reviewLedger2.bytes);
   if (reviewLedger2 !== undefined)
@@ -45701,6 +45721,7 @@ function writeReviewerEvidence(directory, input) {
     },
     lifecycle_policy: decision.policy?.name ?? "interactive",
     trust: decision.trust,
+    formal_pilot: formalPilot,
     review_ledger: reviewLedger2 === undefined ? undefined : {
       artifact: ledgerArtifact,
       trust: "ledger-attested",
@@ -55391,7 +55412,7 @@ function entryRefusals(a, gate, record) {
       out.push(`refused: gate ${gate} failed evidence: ${JSON.stringify(entry.argv)} exited ${entry.exit_status}`);
   return out;
 }
-function exportReviewerEvidence(a, decision, directory, context = { criteria: [] }, ledgerPath) {
+function exportReviewerEvidence(a, decision, directory, context = { criteria: [] }, ledgerPath, proofPath) {
   let reviewLedger2;
   if (ledgerPath !== undefined) {
     const placed = outsideRepo(a.project, ledgerPath, "review ledger");
@@ -55413,10 +55434,26 @@ function exportReviewerEvidence(a, decision, directory, context = { criteria: []
       })
     };
   }
+  let formalPilot;
+  if (proofPath !== undefined) {
+    const loaded = readOutsideRepo(a.project, proofPath, "formal pilot record");
+    if (!loaded.ok)
+      throw new Error(loaded.reason);
+    const proof = object3(loaded.value);
+    if (proof?.schema !== "agent-kit-admission-model-pilot" || proof.schema_version !== 1 || proof.scope !== "bounded model only" || proof.completed !== true && proof.completed !== false)
+      throw new Error("formal pilot record does not match the version 1 envelope");
+    const agreement = object3(proof.implementation_replay)?.matches_model;
+    formalPilot = {
+      bytes: loaded.bytes,
+      completed: proof.completed,
+      implementationMatches: agreement === true || agreement === false ? agreement : undefined
+    };
+  }
   writeReviewerEvidence(directory, {
     ...context,
     decision,
     reviewLedger: reviewLedger2,
+    formalPilot,
     entrypoint: process.argv[1],
     readArtifact: (hash) => {
       const path = artifactPath(a.dir, a.run, hash);
@@ -55999,7 +56036,7 @@ var LIFECYCLE_USAGE = [
   "",
   "  ak lifecycle open --ticket <file> [--binding <file>] [--project-record <file>] [--dir <dir>] [--project <dir>]",
   "  ak lifecycle record --gate <gate> [--receipt <file> ...] [--retain-only] [--verdict <verdict>] [--class <class> --author-kind <kind> --host <id> [--seat-id <id>] | --author-kind <kind> --host <id> --seat-id <id>] [--bypass <file> --task <id>] [--run <id>] [--dir <dir>] [--project <dir>] [--lanes] [--pool <n>] [--timeout-minutes <n>]",
-  "  ak lifecycle check [--evidence] [--reviewer-evidence <new-dir>] [--reviewer-ledger <file>] [--gates <g,g>] [--run <id>] [--dir <dir>] [--project <dir>] [--json] [--lanes] [--pool <n>] [--timeout-minutes <n>]",
+  "  ak lifecycle check [--evidence] [--reviewer-evidence <new-dir>] [--reviewer-ledger <file>] [--reviewer-proof <file>] [--gates <g,g>] [--run <id>] [--dir <dir>] [--project <dir>] [--json] [--lanes] [--pool <n>] [--timeout-minutes <n>]",
   "  ak lifecycle bypass grant --task <id> --by <who> --reason <why> --out <file> --project <dir> --worktree <dir> [--hours <n>]",
   "  ak lifecycle bypass check --grant <file> --task <id> [--phase <phase>] [--run <id>] [--project <dir>]",
   "  ak lifecycle publish-scan --repo <owner/name> [--visibility <v>] [--title <text>] [--body-file <file>] [--commits <range>] [--markers <file>] [--project <dir>]",
@@ -56092,6 +56129,7 @@ var FLAGS = {
     "evidence",
     "reviewer-evidence",
     "reviewer-ledger",
+    "reviewer-proof",
     "gates",
     "run",
     "dir",
@@ -57051,7 +57089,8 @@ function main(argv, io, cwd = process.cwd(), bypassLedger, now = () => new Date)
       try {
         const destination = resolve19(cwd, reviewerDirectory);
         const ledger = str4("reviewer-ledger");
-        exportReviewerEvidence(checks, result2.decision, destination, result2.reviewerContext, ledger === undefined ? undefined : resolve19(cwd, ledger));
+        const proof = str4("reviewer-proof");
+        exportReviewerEvidence(checks, result2.decision, destination, result2.reviewerContext, ledger === undefined ? undefined : resolve19(cwd, ledger), proof === undefined ? undefined : resolve19(cwd, proof));
         io.err(`Reviewer report: ${join53(destination, "index.html")}`);
       } catch (error2) {
         io.err(`ak lifecycle check: reviewer export failed: ${String(error2)}`);
