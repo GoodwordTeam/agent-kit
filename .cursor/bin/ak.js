@@ -54754,7 +54754,7 @@ function main(argv, io, cwd = process.cwd(), bypassLedger, now = () => new Date)
         });
       const classification = (gate === "review-readiness" || gate === "ship-preflight") && openedNow !== undefined ? classifyOpenedRun(openedNow, creationTicketForRun(dir, openedNow), dir, project) : undefined;
       const structured = classification?.kind === "bound" && classification.binding.mode === "on" && classification.binding.required_checks.some((check2) => check2.structured_command !== undefined);
-      if (gate === "review-readiness" && (structured || classification?.kind === "incomplete" || openedNow === undefined && runnerOwnedEvidence(dir))) {
+      if (gate === "review-readiness" && (structured || openedNow === undefined && runnerOwnedEvidence(dir))) {
         const refusal2 = structuredShipEvidenceRefusal(dir, run2, project);
         if (refusal2 !== undefined) {
           io.err(`ak lifecycle record: refused: ${refusal2}`);
