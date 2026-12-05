@@ -1,6 +1,6 @@
 # agent-kit
 
-One engineering lifecycle, amalgamated from eleven donors (ten MIT-licensed, one Apache-2.0) into a single installable
+One engineering lifecycle, amalgamated from twelve donors (ten MIT-licensed, two Apache-2.0) into a single installable
 catalog — rather than four plugins competing over activation descriptions.
 
 **36 public skills · 8 domain packs · 9 protocols · 39 role prompts · 11 reference packs · 36 schemas**,
@@ -84,15 +84,20 @@ versions; it is safe to rerun. If the curl-installed
 `$HOME/.local/bin` to `PATH` if it is not already there. The same command carries
 `ak delegation <ticket> --project <project-record>`, which `/ak:super-bound` runs to score each
 ticket, so that skill needs a current `ak` on `PATH`
-([`skills/super-bound/SKILL.md`](skills/super-bound/SKILL.md)). It also carries `ak learn`, the opt-in learning runtime
+([`skills/super-bound/SKILL.md`](skills/super-bound/SKILL.md)).
+`ak delegation <ticket> --project <project-record> --stage merge --base <rev>` scores the ticket
+again from the actual diff; that merge-stage record selects the review depth
+([ADR-0017](docs/decisions/0017-review-depth-follows-delegation-class.md)). The command also carries `ak learn`, the opt-in learning runtime
 ([`adapters/claude-code/CONTRACT.md`](adapters/claude-code/CONTRACT.md) §7). The `published` branch
 is created by `.github/workflows/publish-bundle.yml` after a green run for a merged commit. Publication
-requires the release tag `v<version>` at the merged commit on `main`, so the run for the push to
-`main` refuses a changed bundle. Pushing that tag runs the workflow at the tagged commit, which it
+requires the release tag `v<version>` at the merged commit on `main`. A merge's publish-bundle run
+starts when the push-to-`main` `ci` run completes, creates a missing tag at the merged commit before it
+publishes, and refuses when the tag already exists at another commit. Pushing that tag by hand runs the workflow at the tagged commit, which it
 builds and publishes once it confirms the commit is on `main`. To retry, dispatch the workflow with
 the tag as its ref; a dispatch at the tip of `main` refuses once `main` has moved past the tagged
-commit. On the first merge, tag the merged commit, wait for that workflow to complete, then use the
-commands above. Later bundle changes require a new matching version in `catalog.yaml` and `package.json`;
+commit. On the first merge, wait for the publish-bundle run that follows the push-to-main `ci` run, then use
+the commands above. Later bundle changes require a new matching version in `catalog.yaml` and
+`package.json`;
 `tools/publish/version-gate.sh` refuses changed bundles at the old version, in pull-request CI and
 again before publishing, so host caches cannot hide an update.
 
@@ -281,12 +286,17 @@ owner-only roster and a launcher's answer. The record grants no authority.
 [ADR-0015](docs/decisions/0015-council-blind-veto.md) owns the rule and the outbound gate;
 [`adapters/runner-contract/CLI.md`](adapters/runner-contract/CLI.md) owns the runner's `--council-config`.
 
-**The convergence ledger is optional.** `ak review ledger add --ledger <ledger.jsonl> --event <file|->` appends what
+**Every review keeps a convergence ledger.** super-review runs the loop in
+[`skills/super-review/references/convergence.md`](skills/super-review/references/convergence.md). `ak review ledger add --ledger <ledger.jsonl> --event <file|->` appends what
 seats, the author and a gate reported for one pull request, `ak review ledger show --ledger <ledger.jsonl>` prints the
 state the lines fold to, and `ak review decide --ledger <ledger.jsonl> --head <sha> --seats <n>` prints the verdict for
 one exact head: `approved`, `blocked` or `incomplete`, with one next action. `runReview` in `src/review/cli.ts` defines
 the flags, the records and the exit status; `decide` in `src/review/converge.ts` is the rule, and it reads no file,
-clock or model. The record grants no authority. [ADR-0018](docs/decisions/0018-review-convergence.md) owns the
+clock or model. `ak review scope --ledger <ledger.jsonl> --base <rev> --head <rev>` compares the pull request at a head
+with the pull request at the last reviewed head and prints what the next review covers: the whole change, the delta,
+nothing, a new scope when a full-re-review trigger fires, or hold when a trigger fires and no scope is left. It
+reads git, appends nothing and exits 0 for every outcome. The record grants no authority.
+[ADR-0018](docs/decisions/0018-review-convergence.md) owns the
 evidence bar, the round cap and the stop rule.
 
 **Bypass, for one task.** A supervisor who wants a task to run without typing each phase command writes
@@ -371,6 +381,16 @@ deleting or setting a symbolic ref, is left as it is. Both lanes finish even if 
 the command then returns failure. CI uses `bun run test`; the no-mistakes gate does not run the
 suite (`.no-mistakes.yaml` says why).
 
+Every `ci.yml` run, pull request or push to `main`, runs the suite. `publish-bundle` skips its own
+run only when the push-to-`main` `ci.yml` run that started it ran the full suite on this exact tree,
+on its first attempt, and recorded that. Pull-request runs never count. `tools/ci/tree-pass.ts`
+reads the run's own job record and states its conditions: a fork's run of the commit, any failed,
+cancelled or re-run `ci.yml` run of it, and any lookup error run the suite. A tag push and a dispatch
+always run it, and so does a merge that changes `.github/` or `tools/ci/`, as judged by the copy of
+that check in the commit being published. Whoever can change `main` could make `publish-bundle`
+skip without a real pass, through `main`'s `ci.yml` writing a false record or through
+`tools/ci/tree-pass.ts` itself, and could equally change `publish-bundle` itself.
+
 The runner gives both lanes a private `TMPDIR` and removes it at exit. Shared fixture
 helpers use a separate process directory; [`tests/helpers/process-tmp.ts`](tests/helpers/process-tmp.ts)
 owns its path and cleanup policy. Before Bun starts, the runner clears inherited Git
@@ -413,7 +433,7 @@ and the release scenario that tests it; the ids below are the lookup keys.
 
 For adopted and research-only upstream pins, see [`provenance/upstream.lock.yaml`](provenance/upstream.lock.yaml).
 The research-only [`caveman-ai/blocks` pin](research/sources/caveman-blocks-verified-blocks.md) records the procedure-detection donor and its licence and trademark limits; no donor executable is shipped.
-Six MIT donors make up the engineering lifecycle (pinned 2026-09-18):
+The engineering lifecycle (pinned 2026-09-18) is
 `EveryInc/compound-engineering-plugin`, `obra/superpowers`, `mattpocock/skills`,
 `addyosmani/agent-skills`, `Yeachan-Heo/oh-my-claudecode`, `Yeachan-Heo/oh-my-codex`.
 `BuilderIO/skills` (MIT, pinned at its 2026-09-30 commit) is the source of `visual-edit`.
@@ -424,6 +444,13 @@ Three more feed the opt-in learning runtime: `BayramAnnakov/claude-reflect` (MIT
 is used, by `ak learn doctor`) and `thedotmack/claude-mem`, which is **Apache-2.0**, not MIT. Its licence text and NOTICE are in
 `provenance/licenses/`, the root `NOTICE` carries its NOTICE, and each file adapted from it records
 what was changed.
+<!-- ak-egm-begin -->
+`google/elephant-goldfish-model` (Apache-2.0, Google LLC, pinned at its 2026-10-30 commit) is the second
+Apache-2.0 catalog donor. It feeds the comprehension seat, the ticket cold read, and the
+review-isolation probe. It ships no NOTICE file. The licence text is in `provenance/licenses/`,
+the root `NOTICE` carries an attribution entry, and each adapted file records what was changed.
+See `research/dossiers/egm.md`.
+<!-- ak-egm-end -->
 
 Every adapted file records its `donor@commit:path` in `provenance/adaptations.yaml`, and that path is
 verified to exist at the pin. For report-derived material, follow the

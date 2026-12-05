@@ -26,6 +26,7 @@ import { readHookStdin, runLearn } from "../learn/cli.ts";
 import { readGuardStdin, runGuard } from "../guard/cli.ts";
 import { runRunner } from "../runner/cli.ts";
 import { runCouncil } from "../council/cli.ts";
+import { runFirstmate } from "../firstmate/cli.ts";
 import { runReview } from "../review/cli.ts";
 import { readKeyFile } from "../semantic-lint/key.ts";
 import pin from "../../provenance/semantic-lint.json" with { type: "json" };
@@ -742,7 +743,7 @@ function doctorFlags(flags: readonly string[]): { json: boolean; lessons?: strin
   return { json, lessons };
 }
 
-const DELEGATION_FLAGS = new Set(["project", "stage", "base", "head", "evidence"]);
+const DELEGATION_FLAGS = new Set(["project", "stage", "base", "head", "evidence", "previous"]);
 
 /** One ticket path and the delegation flags, each with a value; anything else is the usage line. */
 function delegationRun(args: readonly string[]): DelegationRun | null {
@@ -770,6 +771,7 @@ function delegationRun(args: readonly string[]): DelegationRun | null {
     base: values.get("base"),
     head: values.get("head"),
     evidence: values.get("evidence"),
+    previous: values.get("previous"),
   };
 }
 
@@ -801,6 +803,13 @@ if (import.meta.main) {
     // The convergence ledger and its verdict (ADR-0018) travel here too: a review protocol calls them from an install with no checkout.
     const io = { out: (line: string) => console.log(line), err: (line: string) => console.error(line) };
     process.exitCode = runReview(flags, io);
+  } else if (
+    action === "firstmate" &&
+    (flags[0] === "preflight" || flags[0] === "grant" || flags[0] === "status" || flags[0] === "seat-judge")
+  ) {
+    // Worker-side Firstmate verbs travel here too: an overlay install runs stock preflight, grant, status and seat-judge with no checkout. bind, install and remove stay on the source CLI.
+    const io = { out: (line: string) => console.log(line), err: (line: string) => console.error(line) };
+    process.exitCode = runFirstmate(flags, io);
   } else if (action === "semantic-lint" && flags[0] === "hook" && (await hookMain(flags.slice(1))) === 0) {
     // The plugin's Stop hook: hookMain printed the host output.
   } else if (doctorArgs !== null) process.exitCode = await doctor(doctorArgs.json, doctorArgs.lessons);
@@ -822,7 +831,7 @@ if (import.meta.main) {
     }
   } else {
     console.error(
-      "Usage: ak doctor [--json] [--lessons <dir>] | ak update | ak delegation <ticket> --project <path> [--stage merge --base <rev> [--head <rev>] [--evidence <file>]] | ak learn … | ak guard hook <event> … | ak kb … | ak runner serve|call … | ak council run … | ak review ledger add|show … | ak review decide … | ak semantic-lint hook [--host codex]",
+      "Usage: ak doctor [--json] [--lessons <dir>] | ak update | ak delegation <ticket> --project <path> [--stage merge --base <rev> [--head <rev>] [--evidence <file>] [--previous <record>]] | ak learn … | ak guard hook <event> … | ak kb … | ak runner serve|call … | ak council run … | ak review ledger add|show … | ak review scope … | ak review decide … | ak semantic-lint hook [--host codex]",
     );
     process.exitCode = 2;
   }

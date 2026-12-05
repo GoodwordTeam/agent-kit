@@ -29,7 +29,7 @@ The class changes authorship and checkpoint authority, not whether bounding prod
 bounded assistance the ticket names. Under the opt-in unattended policy (ADR-0014,
 `docs/decisions/0014-unattended-lifecycle-policy.md`) the agent implements a ticket whose class makes
 a human the author, within its allowed changes, with the true class, floor and `author_kind: agent`
-recorded and no approval written, the human boundary being the live protected merge: an exception to
+recorded and no approval written, the human boundary being the declared run supervisor and whoever merges: an exception to
 ruling `delegation-class-is-authority-not-finding` for that policy only. A ticket whose class makes a human the author states the
 authorship boundary in existing fields. `allowed_changes` remains the ticket's
 full write scope for the implementer. Name the agent's permitted file and symbol subset in text, in
@@ -91,7 +91,7 @@ hand-derived class. Then run:
 For the merge-stage record, run instead:
 
 ```text
-.cursor/bin/ak delegation <ticket> --project <project-record> --stage merge --base <rev> [--head <rev>] [--evidence <file>]
+.cursor/bin/ak delegation <ticket> --project <project-record> --stage merge --base <rev> [--head <rev>] [--evidence <file>] [--previous <record>]
 ```
 
 Run in the implementation repository. `--head` defaults to `HEAD`; both revisions must resolve to
@@ -105,7 +105,15 @@ evidence is refused before scoring. Without evidence, the command retains the ti
 it does not derive new factor scores or discover packs and sensitive actions from the diff. Supply
 the re-evidenced factors and additional packs and actions when they differ at merge time.
 
-Persist the command's complete JSON output as the ticket's `delegation` block. Cite the ticket and
+`--previous` names the merge-stage record this command printed for the previous review round. The
+record then also holds `review_surface_changed`: true when its floor holds a shared surface, a pack
+with a floor or a sensitive action that the previous record's floor does not. `ak review scope`
+reads it as a full-re-review trigger (ADR-0018). The field changes no class. A previous record that
+is absent, not JSON, not a merge-stage record or not a delegation record is refused before scoring.
+
+Persist the command's JSON output as the ticket's `delegation` block, without
+`review_surface_changed` and without `head`: those fields are facts about one review round, and
+the ticket schema refuses them. Cite the ticket and
 project artifact references used for the run wherever another artifact consumes the result. A body
 must not reproduce the formula, weights, cut points, floor table or lowering logic. A missing or
 failed scorer run leaves no delegation record and blocks the checkpoint.
@@ -336,7 +344,7 @@ other implementation ticket still requires a cited read.
 parallel, each in its own context. Give the reader the ticket and a read-only checkout at the
 stated revision, including `read_dependencies`. Do not give the specification, the alignment
 interview, other tickets, host session transcripts, or the author's scratch files. Each new read
-is a fresh reader with no prior-finding packet.
+is a fresh reader with no prior-finding packet (ruling `comprehension-seat-stays-naive`).
 
 **Return.** The reader returns a `cold-read` record ([`schemas/cold-read.schema.json`](../../schemas/cold-read.schema.json)). Persist it
 as a run artifact. The record holds a paraphrase of what the reader would build, every decision
