@@ -17749,12 +17749,12 @@ function ticketProjectId(ticket) {
     return field.trim();
   return isObject(field) && nonempty(field.id) ? field.id : undefined;
 }
-function reviewMode(project) {
+function reviewMode(project, fallback = "off") {
   if (project === undefined)
-    return "off";
+    return fallback;
   const review = isObject(project.review) ? project.review : undefined;
   if (review === undefined || review.behavior === undefined || review.behavior === null)
-    return "off";
+    return fallback;
   return asMode(review.behavior) ?? "invalid";
 }
 function structuredCommand(value) {
@@ -17929,7 +17929,8 @@ function bindBehaviorPolicy(args) {
     if (review !== undefined && review.behavior !== undefined && review.behavior !== null && asMode(review.behavior) === undefined)
       return { ok: false, reason: "review.behavior is not off, shadow or on" };
   }
-  const mode = args.lookup === "absent" ? "off" : reviewMode(args.project);
+  const defaultsOn = args.defaultStructured === true && args.lookup === "resolved" && checks.some((check) => check.structured_command !== undefined);
+  const mode = args.lookup === "absent" ? "off" : reviewMode(args.project, defaultsOn ? "on" : "off");
   if (mode === "invalid")
     return { ok: false, reason: "review.behavior is not off, shadow or on" };
   if (args.lookup === "unbound" && ticketWantsBehavior)
@@ -43119,6 +43120,8 @@ function protectedStateProblem(stateDir, workerRoot) {
     const info = statSync18(state);
     if (!info.isDirectory() || info.uid !== uid || (info.mode & 63) !== 0)
       return "protected evidence unavailable: runner state must be private to the supervisor account";
+    if (inside("/usr", state) || inside("/usr", worker))
+      return "protected evidence unavailable: worker checkout and state must be outside the sandbox system mount";
     if (inside(worker, state) || inside(state, worker))
       return "protected evidence unavailable: worker checkout and runner state must be disjoint";
     for (let path = state;path !== dirname22(path); path = dirname22(path)) {
@@ -43154,23 +43157,19 @@ function protectedStateProblem(stateDir, workerRoot) {
   }
   return;
 }
-function protectedCommand(stateDir, workerRoot, tree, argv) {
-  if (process.platform !== "linux")
-    throw new Error("protected command unavailable: Bubblewrap requires a Linux host");
+function protectedActivationProblem(stateDir, workerRoot) {
+  const problem = protectedStateProblem(stateDir, workerRoot);
+  if (problem !== undefined)
+    return problem;
+  try {
+    protectedSandbox();
+  } catch (cause) {
+    return cause instanceof Error ? cause.message : String(cause);
+  }
+  return;
+}
+function protectedSandbox() {
   const launcher = "/usr/bin/bwrap";
-  const binary = argv[0];
-  if (binary === undefined || !isAbsolute15(binary))
-    throw new Error("protected command unavailable: use an absolute supervisor-managed runtime");
-  if (statSync18(binary, { throwIfNoEntry: false })?.isFile() !== true)
-    throw new Error("protected command unavailable: the configured supervisor runtime is missing or is not a file");
-  const runtime = realpathSync12(binary);
-  const worker = realpathSync12(workerRoot);
-  const state = realpathSync12(stateDir);
-  if (inside(worker, runtime) || inside(state, runtime) || inside(worker, state) || inside(state, worker) || inside("/usr", state) || inside("/usr", worker))
-    throw new Error("protected command unavailable: runtime, worker and runner state overlap an exposed mount");
-  const stateInfo = statSync18(state);
-  if (stateInfo.uid !== process.getuid?.() || (stateInfo.mode & 63) !== 0)
-    throw new Error("protected command unavailable: runner state must be owned by the supervisor with mode 0700");
   const info = statSync18(launcher, { throwIfNoEntry: false });
   if (info?.uid !== 0 || (info.mode & 3090) !== 0)
     throw new Error("protected command unavailable: /usr/bin/bwrap must be root-owned, non-setuid and non-writable by other users");
@@ -43218,6 +43217,25 @@ function protectedCommand(stateDir, workerRoot, tree, argv) {
   });
   if (probe.status !== 0)
     throw new Error(`protected command unavailable: Bubblewrap isolation probe failed: ${probe.error?.message ?? probe.stderr.trim()}`);
+  return { sandbox, env };
+}
+function protectedCommand(stateDir, workerRoot, tree, argv) {
+  if (process.platform !== "linux")
+    throw new Error("protected command unavailable: Bubblewrap requires a Linux host");
+  const binary = argv[0];
+  if (binary === undefined || !isAbsolute15(binary))
+    throw new Error("protected command unavailable: use an absolute supervisor-managed runtime");
+  if (statSync18(binary, { throwIfNoEntry: false })?.isFile() !== true)
+    throw new Error("protected command unavailable: the configured supervisor runtime is missing or is not a file");
+  const runtime = realpathSync12(binary);
+  const worker = realpathSync12(workerRoot);
+  const state = realpathSync12(stateDir);
+  if (inside(worker, runtime) || inside(state, runtime) || inside(worker, state) || inside(state, worker) || inside("/usr", state) || inside("/usr", worker))
+    throw new Error("protected command unavailable: runtime, worker and runner state overlap an exposed mount");
+  const stateInfo = statSync18(state);
+  if (stateInfo.uid !== process.getuid?.() || (stateInfo.mode & 63) !== 0)
+    throw new Error("protected command unavailable: runner state must be owned by the supervisor with mode 0700");
+  const { sandbox, env } = protectedSandbox();
   const git4 = join47(tree, ".git");
   const gitKind = lstatSync7(git4, { throwIfNoEntry: false });
   if (gitKind?.isSymbolicLink())
@@ -52559,6 +52577,7 @@ function openRun(a) {
     run2.policy = a.policy;
   if (a.supervisor !== undefined)
     run2.supervisor = a.supervisor;
+  const parent = bound2 === undefined ? undefined : loadProtectedParentRun(bound2.binding_run_id, a.dir, a.project);
   const boundPolicy = bindBehaviorPolicy({
     runId,
     ticket: ticketDoc,
@@ -52567,11 +52586,11 @@ function openRun(a) {
     projectHash,
     lookup,
     callerProjectHash: callerHash,
-    capturedAt: openedAt
+    capturedAt: openedAt,
+    defaultStructured: parent?.mode === "on"
   });
   if (!boundPolicy.ok)
     return { ok: false, reason: boundPolicy.reason };
-  const parent = bound2 === undefined ? undefined : loadProtectedParentRun(bound2.binding_run_id, a.dir, a.project);
   const monitored = boundPolicy.binding.required_checks.length > 0 || (parent?.required_checks.length ?? 0) > 0;
   const protectedChild = parent !== undefined && parent.ticket_hash === ticketHash && parent.required_checks.every((check2) => check2.structured_command !== undefined) && canonicalJson2(parent.required_checks) === canonicalJson2(boundPolicy.binding.required_checks) && parent.mode === boundPolicy.binding.mode;
   if (monitored && !protectedChild)
@@ -52579,6 +52598,11 @@ function openRun(a) {
       ok: false,
       reason: "lifecycle open cannot start enabled mandatory behavior checks; only the protected runner can freeze them"
     };
+  if (protectedChild && monitored) {
+    const unavailable2 = protectedActivationProblem(dirname25(a.dir), a.project);
+    if (unavailable2 !== undefined)
+      return { ok: false, reason: unavailable2 };
+  }
   run2.behavior = parent === undefined ? boundPolicy.binding : rebindSnapshot(parent, runId);
   atomicJson(runRecordPath(a.dir, runId), run2);
   storeArtifact(a.dir, runId, canonical);
@@ -56284,7 +56308,8 @@ class Runner {
       ticketHash: `sha256:${"0".repeat(64)}`,
       project,
       lookup: project === undefined ? "absent" : "resolved",
-      capturedAt: "1970-01-01T00:00:00Z"
+      capturedAt: "1970-01-01T00:00:00Z",
+      defaultStructured: true
     });
     if (bound2.ok)
       return bound2.binding.required_checks;
@@ -56456,10 +56481,16 @@ class Runner {
       projectHash: looked.projectHash,
       lookup: looked.lookup,
       capturedAt: createdAt,
-      ticketResolution
+      ticketResolution,
+      defaultStructured: true
     });
     if (!bound2.ok)
       throw new Error(bound2.reason);
+    if (bound2.binding.required_checks.some((check2) => check2.structured_command !== undefined)) {
+      const unavailable2 = protectedActivationProblem(this.stateDir, this.workerRoot);
+      if (unavailable2 !== undefined)
+        throw new Error(unavailable2);
+    }
     return bound2.binding;
   }
   status(id) {
