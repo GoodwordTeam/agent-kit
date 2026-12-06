@@ -280,3 +280,49 @@ completeness, portable runtime and dependency provisioning, early baseline
 validation at freeze, cancellation receipts, retry caps, and proof-envelope
 binding. The remaining evaluation needs actual ZFlow work and independently established ground truth. Keep the default and any installation decisions
 gated on independent review.
+
+### Repeatable host proof check
+
+To rerun the full Linux `root`/`bwrap` readiness probe, protected-isolation test
+matrix, and formal admission pilot as one repeatable check with durable receipts
+on another host, run `tools/evidence/zflow_host_proof.sh` from the repository
+root as UID 0:
+
+```sh
+bash tools/evidence/zflow_host_proof.sh [--supervisor-uid <uid>] [--restricted-bun <path>] [--skip-pilot] /var/tmp/zflow-host-proof-run
+```
+
+Choose `<out>` outside `/usr` under root-owned, world-traversable, non-writable
+(or sticky) ancestors on a disk-backed filesystem (for example `/var/tmp/...`,
+not `/root/...` or a non-root checkout's `.work/`).
+
+The runner:
+
+1. Stages root-owned `0755` copies of `bun` and `node` inside
+   `<out>/runtime/bin` so Bubblewrap can bind `/runtime` even when the host's
+   toolchain lives under a `0750` home directory, without modifying host
+   permissions. When a direct Bubblewrap bind probe fails on the caller's
+   original `bun` (or when `--restricted-bun <path>` is passed), it also runs
+   the restricted-runtime negative control and verifies every failing test emits
+   `protected command unavailable: Bubblewrap isolation probe failed` with zero
+   skipped tests.
+2. Starts disposable UID `65534` (`NoNewPrivs=1` and non-`NoNewPrivs`) and
+   supervisor fixture processes that block on `0600` FIFOs with parent control
+   descriptors closed in all children, waits on `/proc/<pid>/status` until their
+   credentials are live, and closes the FIFOs on `EXIT` for natural EOF teardown
+   without sending process signals.
+3. Runs `tools/evidence/zflow_readiness_probe.sh` for UID `0` (and optional
+   `--supervisor-uid <uid>`), plus two negative controls (`0755` state directory
+   and worker without `--no-new-privs`) verified against their exact refusal
+   reasons.
+4. Runs `tests/lifecycle/protected-command.test.ts`,
+   `tests/lifecycle/behavior-policy.test.ts -t "protected structured obligation"`,
+   and (unless `--skip-pilot` is set) `tools/evidence/admission_pilot.sh` using a
+   disk-backed `TMPDIR` under `<out>/tmp`, verifying nonzero pass counts, zero
+   failures, zero skips, and `proof.json` model/implementation agreement.
+5. Retains all raw logs under `<out>/logs/`, writes machine-readable
+   `<out>/summary.json`, and writes `<out>/receipts.sha256` covering
+   `summary.json`, `logs/`, `probe/worker-process-*.txt`, and
+   `admission-pilot/`. Verify saved receipts as root (since `probe/` enrollments
+   and `admission-pilot/` outputs are `0600`/`0700`) with
+   `(cd <out> && sha256sum -c receipts.sha256)`.
