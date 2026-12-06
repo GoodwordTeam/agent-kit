@@ -1,7 +1,7 @@
 # Evidence-driven readiness plan
 
-PR #309 adds the pack-test required-checks-ran constraint. Runtime admission
-can consume that constraint after it lands. This branch leaves the pack untouched.
+PR #309 landed the pack-test required-checks-ran constraint. Runtime admission
+can consume that constraint. This branch leaves the pack as main has it.
 
 ## Protected verification
 
