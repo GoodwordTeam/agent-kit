@@ -43168,7 +43168,14 @@ function protectedActivationProblem(stateDir, workerRoot) {
   }
   return;
 }
-function protectedSandbox() {
+function sandboxProbeFailed(probe) {
+  if (probe.error !== undefined)
+    return true;
+  if (probe.status === 0)
+    return false;
+  return /(?:^|\n)bwrap:/.test(probe.stderr) || probe.stderr.includes("Can't find source path");
+}
+function protectedSandbox(runtime) {
   const launcher = "/usr/bin/bwrap";
   const info = statSync18(launcher, { throwIfNoEntry: false });
   if (info?.uid !== 0 || (info.mode & 3090) !== 0)
@@ -43209,13 +43216,14 @@ function protectedSandbox() {
     "/tmp"
   ];
   const env = { PATH: "/usr/bin" };
-  const probe = spawnSync7(launcher, [...sandbox.slice(1), "--", "/usr/bin/true"], {
+  const probeArgs = runtime === undefined ? [...sandbox.slice(1), "--", "/usr/bin/true"] : [...sandbox.slice(1), "--ro-bind", runtime, "/runtime", "--", "/runtime"];
+  const probe = spawnSync7(launcher, probeArgs, {
     cwd: "/",
     env,
     timeout: 5000,
     encoding: "utf8"
   });
-  if (probe.status !== 0)
+  if (sandboxProbeFailed(probe))
     throw new Error(`protected command unavailable: Bubblewrap isolation probe failed: ${probe.error?.message ?? probe.stderr.trim()}`);
   return { sandbox, env };
 }
@@ -43235,7 +43243,7 @@ function protectedCommand(stateDir, workerRoot, tree, argv) {
   const stateInfo = statSync18(state);
   if (stateInfo.uid !== process.getuid?.() || (stateInfo.mode & 63) !== 0)
     throw new Error("protected command unavailable: runner state must be owned by the supervisor with mode 0700");
-  const { sandbox, env } = protectedSandbox();
+  const { sandbox, env } = protectedSandbox(runtime);
   const git4 = join47(tree, ".git");
   const gitKind = lstatSync7(git4, { throwIfNoEntry: false });
   if (gitKind?.isSymbolicLink())

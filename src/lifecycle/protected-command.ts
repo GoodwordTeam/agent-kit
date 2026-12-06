@@ -74,7 +74,13 @@ export function protectedActivationProblem(stateDir: string, workerRoot: string)
   return undefined;
 }
 
-function protectedSandbox() {
+function sandboxProbeFailed(probe: { error?: Error; status: number | null; stderr: string }): boolean {
+  if (probe.error !== undefined) return true;
+  if (probe.status === 0) return false;
+  return /(?:^|\n)bwrap:/.test(probe.stderr) || probe.stderr.includes("Can't find source path");
+}
+
+function protectedSandbox(runtime?: string) {
   const launcher = "/usr/bin/bwrap";
   const info = statSync(launcher, { throwIfNoEntry: false });
   if (info?.uid !== 0 || (info.mode & 0o6022) !== 0)
@@ -117,13 +123,17 @@ function protectedSandbox() {
     "/tmp",
   ];
   const env = { PATH: "/usr/bin" };
-  const probe = spawnSync(launcher, [...sandbox.slice(1), "--", "/usr/bin/true"], {
+  const probeArgs =
+    runtime === undefined
+      ? [...sandbox.slice(1), "--", "/usr/bin/true"]
+      : [...sandbox.slice(1), "--ro-bind", runtime, "/runtime", "--", "/runtime"];
+  const probe = spawnSync(launcher, probeArgs, {
     cwd: "/",
     env,
     timeout: 5_000,
     encoding: "utf8",
   });
-  if (probe.status !== 0)
+  if (sandboxProbeFailed(probe))
     throw new Error(
       `protected command unavailable: Bubblewrap isolation probe failed: ${probe.error?.message ?? probe.stderr.trim()}`,
     );
@@ -152,7 +162,7 @@ export function protectedCommand(stateDir: string, workerRoot: string, tree: str
   const stateInfo = statSync(state);
   if (stateInfo.uid !== process.getuid?.() || (stateInfo.mode & 0o077) !== 0)
     throw new Error("protected command unavailable: runner state must be owned by the supervisor with mode 0700");
-  const { sandbox, env } = protectedSandbox();
+  const { sandbox, env } = protectedSandbox(runtime);
   const git = join(tree, ".git");
   const gitKind = lstatSync(git, { throwIfNoEntry: false });
   if (gitKind?.isSymbolicLink()) throw new Error("protected command unavailable: .git is a symlink");
