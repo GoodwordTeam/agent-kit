@@ -208,8 +208,38 @@
     },
     "bundle/claude-code:references/shared/references/verification-evidence/REFERENCE.md": {
       "file": "references/verification-evidence/REFERENCE.md",
-      "bytes": 6625,
-      "tokens": 1657
+      "bytes": 8184,
+      "tokens": 2043
+    },
+    "bundle/claude-code:references/shared/references/verification-evidence/code-and-developer-tooling.md": {
+      "file": "references/verification-evidence/code-and-developer-tooling.md",
+      "bytes": 16129,
+      "tokens": 4022
+    },
+    "bundle/claude-code:references/shared/references/verification-evidence/data-and-integrations.md": {
+      "file": "references/verification-evidence/data-and-integrations.md",
+      "bytes": 16392,
+      "tokens": 4084
+    },
+    "bundle/claude-code:references/shared/references/verification-evidence/delivery-and-operations.md": {
+      "file": "references/verification-evidence/delivery-and-operations.md",
+      "bytes": 6960,
+      "tokens": 1740
+    },
+    "bundle/claude-code:references/shared/references/verification-evidence/performance-and-reliability.md": {
+      "file": "references/verification-evidence/performance-and-reliability.md",
+      "bytes": 6671,
+      "tokens": 1668
+    },
+    "bundle/claude-code:references/shared/references/verification-evidence/product-and-interfaces.md": {
+      "file": "references/verification-evidence/product-and-interfaces.md",
+      "bytes": 15937,
+      "tokens": 3971
+    },
+    "bundle/claude-code:references/shared/references/verification-evidence/security-and-durable-knowledge.md": {
+      "file": "references/verification-evidence/security-and-durable-knowledge.md",
+      "bytes": 6229,
+      "tokens": 1558
     },
     "bundle/claude-code:references/shared/roles/code-review/adversarial/ROLE.md": {
       "file": "roles/code-review/adversarial/ROLE.md",
@@ -1113,8 +1143,38 @@
     },
     "bundle/codex:references/shared/references/verification-evidence/REFERENCE.md": {
       "file": "references/verification-evidence/REFERENCE.md",
-      "bytes": 6625,
-      "tokens": 1657
+      "bytes": 8184,
+      "tokens": 2043
+    },
+    "bundle/codex:references/shared/references/verification-evidence/code-and-developer-tooling.md": {
+      "file": "references/verification-evidence/code-and-developer-tooling.md",
+      "bytes": 16129,
+      "tokens": 4022
+    },
+    "bundle/codex:references/shared/references/verification-evidence/data-and-integrations.md": {
+      "file": "references/verification-evidence/data-and-integrations.md",
+      "bytes": 16392,
+      "tokens": 4084
+    },
+    "bundle/codex:references/shared/references/verification-evidence/delivery-and-operations.md": {
+      "file": "references/verification-evidence/delivery-and-operations.md",
+      "bytes": 6960,
+      "tokens": 1740
+    },
+    "bundle/codex:references/shared/references/verification-evidence/performance-and-reliability.md": {
+      "file": "references/verification-evidence/performance-and-reliability.md",
+      "bytes": 6671,
+      "tokens": 1668
+    },
+    "bundle/codex:references/shared/references/verification-evidence/product-and-interfaces.md": {
+      "file": "references/verification-evidence/product-and-interfaces.md",
+      "bytes": 15937,
+      "tokens": 3971
+    },
+    "bundle/codex:references/shared/references/verification-evidence/security-and-durable-knowledge.md": {
+      "file": "references/verification-evidence/security-and-durable-knowledge.md",
+      "bytes": 6229,
+      "tokens": 1558
     },
     "bundle/codex:references/shared/roles/code-review/adversarial/ROLE.md": {
       "file": "roles/code-review/adversarial/ROLE.md",
@@ -2018,8 +2078,38 @@
     },
     "bundle/cursor:.cursor/references/shared/references/verification-evidence/REFERENCE.md": {
       "file": "references/verification-evidence/REFERENCE.md",
-      "bytes": 6625,
-      "tokens": 1657
+      "bytes": 8184,
+      "tokens": 2043
+    },
+    "bundle/cursor:.cursor/references/shared/references/verification-evidence/code-and-developer-tooling.md": {
+      "file": "references/verification-evidence/code-and-developer-tooling.md",
+      "bytes": 16129,
+      "tokens": 4022
+    },
+    "bundle/cursor:.cursor/references/shared/references/verification-evidence/data-and-integrations.md": {
+      "file": "references/verification-evidence/data-and-integrations.md",
+      "bytes": 16392,
+      "tokens": 4084
+    },
+    "bundle/cursor:.cursor/references/shared/references/verification-evidence/delivery-and-operations.md": {
+      "file": "references/verification-evidence/delivery-and-operations.md",
+      "bytes": 6960,
+      "tokens": 1740
+    },
+    "bundle/cursor:.cursor/references/shared/references/verification-evidence/performance-and-reliability.md": {
+      "file": "references/verification-evidence/performance-and-reliability.md",
+      "bytes": 6671,
+      "tokens": 1668
+    },
+    "bundle/cursor:.cursor/references/shared/references/verification-evidence/product-and-interfaces.md": {
+      "file": "references/verification-evidence/product-and-interfaces.md",
+      "bytes": 15937,
+      "tokens": 3971
+    },
+    "bundle/cursor:.cursor/references/shared/references/verification-evidence/security-and-durable-knowledge.md": {
+      "file": "references/verification-evidence/security-and-durable-knowledge.md",
+      "bytes": 6229,
+      "tokens": 1558
     },
     "bundle/cursor:.cursor/references/shared/roles/code-review/adversarial/ROLE.md": {
       "file": "roles/code-review/adversarial/ROLE.md",
@@ -2923,8 +3013,38 @@
     },
     "bundle/droid:references/shared/references/verification-evidence/REFERENCE.md": {
       "file": "references/verification-evidence/REFERENCE.md",
-      "bytes": 6625,
-      "tokens": 1657
+      "bytes": 8184,
+      "tokens": 2043
+    },
+    "bundle/droid:references/shared/references/verification-evidence/code-and-developer-tooling.md": {
+      "file": "references/verification-evidence/code-and-developer-tooling.md",
+      "bytes": 16129,
+      "tokens": 4022
+    },
+    "bundle/droid:references/shared/references/verification-evidence/data-and-integrations.md": {
+      "file": "references/verification-evidence/data-and-integrations.md",
+      "bytes": 16392,
+      "tokens": 4084
+    },
+    "bundle/droid:references/shared/references/verification-evidence/delivery-and-operations.md": {
+      "file": "references/verification-evidence/delivery-and-operations.md",
+      "bytes": 6960,
+      "tokens": 1740
+    },
+    "bundle/droid:references/shared/references/verification-evidence/performance-and-reliability.md": {
+      "file": "references/verification-evidence/performance-and-reliability.md",
+      "bytes": 6671,
+      "tokens": 1668
+    },
+    "bundle/droid:references/shared/references/verification-evidence/product-and-interfaces.md": {
+      "file": "references/verification-evidence/product-and-interfaces.md",
+      "bytes": 15937,
+      "tokens": 3971
+    },
+    "bundle/droid:references/shared/references/verification-evidence/security-and-durable-knowledge.md": {
+      "file": "references/verification-evidence/security-and-durable-knowledge.md",
+      "bytes": 6229,
+      "tokens": 1558
     },
     "bundle/droid:references/shared/roles/code-review/adversarial/ROLE.md": {
       "file": "roles/code-review/adversarial/ROLE.md",
@@ -3828,8 +3948,38 @@
     },
     "bundle/grok:references/shared/references/verification-evidence/REFERENCE.md": {
       "file": "references/verification-evidence/REFERENCE.md",
-      "bytes": 6625,
-      "tokens": 1657
+      "bytes": 8184,
+      "tokens": 2043
+    },
+    "bundle/grok:references/shared/references/verification-evidence/code-and-developer-tooling.md": {
+      "file": "references/verification-evidence/code-and-developer-tooling.md",
+      "bytes": 16129,
+      "tokens": 4022
+    },
+    "bundle/grok:references/shared/references/verification-evidence/data-and-integrations.md": {
+      "file": "references/verification-evidence/data-and-integrations.md",
+      "bytes": 16392,
+      "tokens": 4084
+    },
+    "bundle/grok:references/shared/references/verification-evidence/delivery-and-operations.md": {
+      "file": "references/verification-evidence/delivery-and-operations.md",
+      "bytes": 6960,
+      "tokens": 1740
+    },
+    "bundle/grok:references/shared/references/verification-evidence/performance-and-reliability.md": {
+      "file": "references/verification-evidence/performance-and-reliability.md",
+      "bytes": 6671,
+      "tokens": 1668
+    },
+    "bundle/grok:references/shared/references/verification-evidence/product-and-interfaces.md": {
+      "file": "references/verification-evidence/product-and-interfaces.md",
+      "bytes": 15937,
+      "tokens": 3971
+    },
+    "bundle/grok:references/shared/references/verification-evidence/security-and-durable-knowledge.md": {
+      "file": "references/verification-evidence/security-and-durable-knowledge.md",
+      "bytes": 6229,
+      "tokens": 1558
     },
     "bundle/grok:references/shared/roles/code-review/adversarial/ROLE.md": {
       "file": "roles/code-review/adversarial/ROLE.md",
@@ -4733,8 +4883,38 @@
     },
     "bundle/kimi:references/shared/references/verification-evidence/REFERENCE.md": {
       "file": "references/verification-evidence/REFERENCE.md",
-      "bytes": 6625,
-      "tokens": 1657
+      "bytes": 8184,
+      "tokens": 2043
+    },
+    "bundle/kimi:references/shared/references/verification-evidence/code-and-developer-tooling.md": {
+      "file": "references/verification-evidence/code-and-developer-tooling.md",
+      "bytes": 16129,
+      "tokens": 4022
+    },
+    "bundle/kimi:references/shared/references/verification-evidence/data-and-integrations.md": {
+      "file": "references/verification-evidence/data-and-integrations.md",
+      "bytes": 16392,
+      "tokens": 4084
+    },
+    "bundle/kimi:references/shared/references/verification-evidence/delivery-and-operations.md": {
+      "file": "references/verification-evidence/delivery-and-operations.md",
+      "bytes": 6960,
+      "tokens": 1740
+    },
+    "bundle/kimi:references/shared/references/verification-evidence/performance-and-reliability.md": {
+      "file": "references/verification-evidence/performance-and-reliability.md",
+      "bytes": 6671,
+      "tokens": 1668
+    },
+    "bundle/kimi:references/shared/references/verification-evidence/product-and-interfaces.md": {
+      "file": "references/verification-evidence/product-and-interfaces.md",
+      "bytes": 15937,
+      "tokens": 3971
+    },
+    "bundle/kimi:references/shared/references/verification-evidence/security-and-durable-knowledge.md": {
+      "file": "references/verification-evidence/security-and-durable-knowledge.md",
+      "bytes": 6229,
+      "tokens": 1558
     },
     "bundle/kimi:references/shared/roles/code-review/adversarial/ROLE.md": {
       "file": "roles/code-review/adversarial/ROLE.md",
