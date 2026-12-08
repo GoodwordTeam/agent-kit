@@ -646,7 +646,9 @@ describe("selection and start (command seam)", () => {
     }
   }, 600_000);
 
-  test("a committed minimal ak.lifecycle.json selects unattended on the default branch with no AK_LIFECYCLE_POLICY, records the declared supervisor across phases, and ships under the declaration", () => {
+  // Goodword fork: this repository ships no ak.lifecycle.json opt-in (tests/goodword-sync.test.ts),
+  // so the minimal default-branch config is written inline instead of read from the root.
+  test("a minimal default-branch ak.lifecycle.json selects unattended with no AK_LIFECYCLE_POLICY, records the declared supervisor across phases, and ships under the declaration", () => {
     const rootConfig = `${JSON.stringify({ policy: "unattended" })}\n`;
 
     const cwd = repo();
