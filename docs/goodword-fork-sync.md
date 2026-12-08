@@ -1,7 +1,8 @@
 # Goodword fork sync
 
-Status: fork source of truth. The December 2026 full sync (ENG-4643) is a draft PR
-pending independent review and the fork owner's merge decision.
+Status: fork source of truth. The December 2026 `0.1.152` sync below is historical;
+subsequent upstream updates should merge into Goodword main while retaining its
+install source, release integration, and repository policy choices.
 
 ## December 2026 full sync (ENG-4643)
 

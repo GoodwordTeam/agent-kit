@@ -135,14 +135,14 @@ const FILE_HASHES: Array<{ file: string; sha256: string }> = [
 const IDENTITY_ALLOWLIST: Array<{ file: string; reason: string }> = [
   { file: "tests/egm-provenance.test.ts", reason: "the pin test names the identity strings it scans" },
   {
+    file: "docs/goodword-fork-sync-prs.json",
+    reason: "the fork's historical upstream PR ledger preserves original titles and citations",
+  },
+  {
     file: ".cursor/bin/ak.js",
     reason: "generated; packaging inlines NOTICE and cursor-packaging checks the file",
   },
   { file: ".cursor/bin/ak-gate.mjs", reason: "generated; packaging inlines NOTICE" },
-  {
-    file: "docs/goodword-fork-sync-prs.json",
-    reason: "Goodword fork: the November sync ledger quotes upstream PR titles verbatim",
-  },
   {
     file: "provenance/adaptations.yaml",
     reason: "generated from fragments; checkAdaptationsSync is the pin",
@@ -318,6 +318,10 @@ const BLOCK_PINS: BlockPin[] = [
 
 const OVERLAY_COPIES: Array<{ src: string; dest: string }> = [
   { src: "NOTICE", dest: ".cursor/licenses/NOTICE" },
+  {
+    src: "adapters/claude-code/CONTRACT.md",
+    dest: ".cursor/adapters/claude-code/CONTRACT.md",
+  },
   {
     src: "roles/doc-review/comprehension/ROLE.md",
     dest: ".cursor/roles/doc-review/comprehension/ROLE.md",
@@ -1452,7 +1456,7 @@ describe("EGM provenance (GS-004f)", () => {
     const { uncovered, decodeLies } = identityScan(REPO);
     expect(decodeLies).toEqual([]);
     expect(uncovered).toEqual([]);
-  }, 30_000); // identity scan of every committed blob; a solo run measured 5587 ms against Bun's 5 s default
+  }, 90_000); // identity scan of every committed blob; parallel suite load can exceed 30 seconds
 
   test("generated adaptations.yaml matches the fragments", () => {
     const { catalog } = loadCatalog(REPO);

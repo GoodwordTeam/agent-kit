@@ -16,7 +16,7 @@
  * Nothing here lists a directory: finding leaks from earlier runs is not a
  * test's job.
  */
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -33,6 +33,7 @@ export function processDir(): string {
     process.on("exit", removeProcessDir);
     dir = created;
   }
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   return dir;
 }
 
