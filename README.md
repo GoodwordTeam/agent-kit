@@ -42,6 +42,18 @@ ak doctor
 ak update
 ```
 
+For an existing upstream installation, run the curl command above before `ak doctor` or `ak update`.
+Remove the old marketplace registration before adding the GoodwordTeam source:
+
+```bash
+claude plugin marketplace remove agent-kit
+claude plugin marketplace add GoodwordTeam/agent-kit
+claude plugin install ak@agent-kit --scope project
+codex plugin marketplace remove agent-kit
+codex plugin marketplace add GoodwordTeam/agent-kit --ref published
+codex plugin add ak@agent-kit
+```
+
 `ak doctor` prints PASS, WARN or FAIL with a remedy for each host and project check, and exits
 nonzero on FAIL. Where the project has review-isolation probe notes under `research/host-facts/`,
 it warns, without a model call or network access, when an installed host's `--version` differs
