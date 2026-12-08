@@ -59,6 +59,20 @@ describe("process temp directory", () => {
     expect(existsSync(dir)).toBe(false);
   });
 
+  test("recreates the same process directory when a prior test file's teardown removed it", () => {
+    const script = [
+      `import { existsSync } from "node:fs";`,
+      `import { processDir, processScratch, removeProcessDir } from ${JSON.stringify(join(REPO, "tests/helpers/process-tmp.ts"))};`,
+      `const first = processDir();`,
+      `removeProcessDir();`,
+      `const next = processScratch("ak-next-");`,
+      `console.log(JSON.stringify({ same: processDir() === first, exists: existsSync(next) }));`,
+    ].join("\n");
+    const child = Bun.spawnSync([process.execPath, "-e", script], { cwd: REPO });
+    expect(child.exitCode).toBe(0);
+    expect(JSON.parse(child.stdout.toString())).toEqual({ same: true, exists: true });
+  });
+
   test.each([false, true])("is removed when the Bun test runner finishes (failing test: %s)", (failing) => {
     const file = join(processScratch("ak-runner-"), "cleanup.test.ts");
     const script = [
