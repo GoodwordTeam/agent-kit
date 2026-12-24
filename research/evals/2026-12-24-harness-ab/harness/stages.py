@@ -8,7 +8,7 @@ Traces undercount output tokens, so read the shares, and take totals from result
 import collections, glob, json, re, sys
 import usage as U
 STAGES = [("spec review", r"doc.?review"), ("delta review", r"delta"), ("readiness review", r"readiness"),
-          ("build checks", r"build check|check seat|(spec|standards) check|trail audit"), ("verify", r"verif"),
+          ("build checks", r"build check|check seat|(spec|standards)([- ]axis)? check|trail audit"), ("verify", r"verif"),
           ("review panel", r"seat|review"), ("implement", r"implement")]
 def stage(desc):
     for name, pat in STAGES:
@@ -34,4 +34,4 @@ if __name__ == "__main__":
     for g in sys.argv[1:]:
         for p in sorted(glob.glob(g)):
             a = split(p); t = sum(x[0] + x[1] for x in a.values()); print(p.split("/")[-2], "trace-visible $%.2f" % t)
-            for k, x in a.items(): print("   %-17s msgs %3d  main $%.2f  subagents $%.2f  share %2d%%" % (k, x[2], x[0], x[1], 100 * (x[0] + x[1]) / t))
+            for k, x in a.items(): print("   %-17s msgs %3d  main $%.2f  subagents $%.2f  share %4.1f%%" % (k, x[2], x[0], x[1], 100 * (x[0] + x[1]) / t))
