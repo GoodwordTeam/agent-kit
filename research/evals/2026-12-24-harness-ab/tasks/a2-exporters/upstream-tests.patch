@@ -1,0 +1,10 @@
+diff -ruN a/tests/exporters.test.ts b/tests/exporters.test.ts
+--- a/tests/exporters.test.ts	2026-12-24 15:36:05.790879652 +0000
++++ b/tests/exporters.test.ts	2026-12-24 15:36:05.792407247 +0000
+@@ -35,5 +35,5 @@
+ 
+ test("unknown format", async () => {
+   await assert.rejects(render("pdf"), /unknown format "pdf"/);
+-  assert.deepEqual(formats(), ["csv", "html", "markdown"]);
++  assert.deepEqual(formats(), ["csv", "html", "markdown", "ndjson"]);
+ });

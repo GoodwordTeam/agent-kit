@@ -1,0 +1,266 @@
+diff -ruN -x tests a/CHANGELOG.md b/CHANGELOG.md
+--- a/CHANGELOG.md	2026-12-24 15:36:16.577133958 +0000
++++ b/CHANGELOG.md	2026-12-24 15:36:16.578871965 +0000
+@@ -1,6 +1,7 @@
+ # Changelog
+ 
+ ## Unreleased
++- New `ndjson` format.
+ 
+ ## 1.8.0
+ - `exportTable` accepts async iterables.
+diff -ruN -x tests a/README.md b/README.md
+--- a/README.md	2026-12-24 15:36:16.577111448 +0000
++++ b/README.md	2026-12-24 15:36:16.578849887 +0000
+@@ -15,5 +15,6 @@
+ | `csv` | RFC 4180, CRLF line ends |
+ | `markdown` | a GitHub table |
+ | `html` | a `<table>` element |
++| `ndjson` | one JSON object per line |
+ 
+ `npm test` runs the tests. `CONTRIBUTING.md` has the rules for changes.
+diff -ruN -x tests a/src/exporters/csv.ts b/src/exporters/csv.ts
+--- a/src/exporters/csv.ts	2026-12-24 15:36:16.576915507 +0000
++++ b/src/exporters/csv.ts	2026-12-24 15:36:16.578689080 +0000
+@@ -1,38 +1,10 @@
+-import { ExportError } from "../types.ts";
++import { decimal, formatText } from "../format.ts";
++import type { TextStyle } from "../format.ts";
+ import type { Column, Exporter } from "../types.ts";
+ import { write } from "../write.ts";
+ 
+-function formatMoney(value: unknown, column: Column, row: number): string {
+-  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+-    throw new ExportError("money must be an integer number of cents", column.key, row);
+-  }
+-  const sign = value < 0 ? "-" : "";
+-  const abs = Math.abs(value);
+-  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
+-}
+-
+-function formatDate(value: unknown, column: Column, row: number): string {
+-  const date = value instanceof Date ? value : new Date(String(value));
+-  if (Number.isNaN(date.getTime())) throw new ExportError("invalid date", column.key, row);
+-  return date.toISOString();
+-}
+-
+-function formatCell(value: unknown, column: Column, row: number): string {
+-  if (value === null || value === undefined) return "";
+-  switch (column.type) {
+-    case "money":
+-      return formatMoney(value, column, row);
+-    case "date":
+-      return formatDate(value, column, row);
+-    case "integer":
+-      if (!Number.isInteger(value)) throw new ExportError("not an integer", column.key, row);
+-      return String(value);
+-    case "boolean":
+-      return value ? "true" : "false";
+-    default:
+-      return String(value);
+-  }
+-}
++const STYLE: TextStyle = { missing: "", yesNo: ["true", "false"], money: (v) => decimal(v), date: (iso) => iso };
++const formatCell = (v: unknown, c: Column, n: number) => formatText(v, c, n, STYLE);
+ 
+ function escape(text: string): string {
+   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+diff -ruN -x tests a/src/exporters/html.ts b/src/exporters/html.ts
+--- a/src/exporters/html.ts	2026-12-24 15:36:16.576984263 +0000
++++ b/src/exporters/html.ts	2026-12-24 15:36:16.578727678 +0000
+@@ -1,39 +1,14 @@
+-import { ExportError } from "../types.ts";
++import { day, decimal, formatText } from "../format.ts";
++import type { TextStyle } from "../format.ts";
+ import type { Column, Exporter } from "../types.ts";
+ import { write } from "../write.ts";
+ 
+-function formatMoney(value: unknown, column: Column, row: number): string {
+-  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+-    throw new ExportError("money must be an integer number of cents", column.key, row);
+-  }
+-  const abs = Math.abs(value);
+-  const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+-  const text = `${whole}.${String(abs % 100).padStart(2, "0")}`;
+-  return value < 0 ? `(${text})` : text;
+-}
+-
+-function formatDate(value: unknown, column: Column, row: number): string {
+-  const date = value instanceof Date ? value : new Date(String(value));
+-  if (Number.isNaN(date.getTime())) throw new ExportError("invalid date", column.key, row);
+-  return date.toISOString().slice(0, 10);
+-}
+-
+-function formatCell(value: unknown, column: Column, row: number): string {
+-  if (value === null || value === undefined) return "";
+-  switch (column.type) {
+-    case "money":
+-      return formatMoney(value, column, row);
+-    case "date":
+-      return formatDate(value, column, row);
+-    case "integer":
+-      if (!Number.isInteger(value)) throw new ExportError("not an integer", column.key, row);
+-      return String(value);
+-    case "boolean":
+-      return value ? "yes" : "no";
+-    default:
+-      return String(value).trim();
+-  }
+-}
++const money = (v: number) => (v < 0 ? `(${decimal(-v, true)})` : decimal(v, true));
++const STYLE: TextStyle = { missing: "", yesNo: ["yes", "no"], money, date: day };
++const formatCell = (v: unknown, c: Column, n: number) => {
++  const text = formatText(v, c, n, STYLE);
++  return c.type === "text" ? text.trim() : text;
++};
+ 
+ const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+ 
+diff -ruN -x tests a/src/exporters/index.ts b/src/exporters/index.ts
+--- a/src/exporters/index.ts	2026-12-24 15:36:16.576996198 +0000
++++ b/src/exporters/index.ts	2026-12-24 15:36:16.578750352 +0000
+@@ -2,5 +2,6 @@
+ import { csv } from "./csv.ts";
+ import { html } from "./html.ts";
+ import { markdown } from "./markdown.ts";
++import { ndjson } from "./ndjson.ts";
+ 
+-export const exporters: Record<string, Exporter> = { csv, html, markdown };
++export const exporters: Record<string, Exporter> = { csv, html, markdown, ndjson };
+diff -ruN -x tests a/src/exporters/markdown.ts b/src/exporters/markdown.ts
+--- a/src/exporters/markdown.ts	2026-12-24 15:36:16.576970837 +0000
++++ b/src/exporters/markdown.ts	2026-12-24 15:36:16.578715119 +0000
+@@ -1,38 +1,10 @@
+-import { ExportError } from "../types.ts";
++import { day, decimal, formatText } from "../format.ts";
++import type { TextStyle } from "../format.ts";
+ import type { Column, Exporter } from "../types.ts";
+ import { write } from "../write.ts";
+ 
+-function formatMoney(value: unknown, column: Column, row: number): string {
+-  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+-    throw new ExportError("money must be an integer number of cents", column.key, row);
+-  }
+-  const abs = Math.abs(value);
+-  const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+-  return `${value < 0 ? "-" : ""}${whole}.${String(abs % 100).padStart(2, "0")}`;
+-}
+-
+-function formatDate(value: unknown, column: Column, row: number): string {
+-  const date = value instanceof Date ? value : new Date(String(value));
+-  if (Number.isNaN(date.getTime())) throw new ExportError("invalid date", column.key, row);
+-  return date.toISOString().slice(0, 10);
+-}
+-
+-function formatCell(value: unknown, column: Column, row: number): string {
+-  if (value === null || value === undefined || value === "") return "-";
+-  switch (column.type) {
+-    case "money":
+-      return formatMoney(value, column, row);
+-    case "date":
+-      return formatDate(value, column, row);
+-    case "integer":
+-      if (!Number.isInteger(value)) throw new ExportError("not an integer", column.key, row);
+-      return String(value);
+-    case "boolean":
+-      return value ? "yes" : "no";
+-    default:
+-      return String(value);
+-  }
+-}
++const STYLE: TextStyle = { missing: "-", yesNo: ["yes", "no"], money: (v) => decimal(v, true), date: day };
++const formatCell = (v: unknown, c: Column, n: number) => (v === "" ? "-" : formatText(v, c, n, STYLE));
+ 
+ function escape(text: string): string {
+   return text.replaceAll("|", "\\|").replace(/\r?\n/g, "<br>");
+diff -ruN -x tests a/src/exporters/ndjson.ts b/src/exporters/ndjson.ts
+--- a/src/exporters/ndjson.ts	1970-01-01 00:00:00.000000000 +0000
++++ b/src/exporters/ndjson.ts	2026-12-24 15:36:16.578740197 +0000
+@@ -0,0 +1,29 @@
++import { checkInteger, checkMoney, decimal, isoDate } from "../format.ts";
++import type { Column, Exporter } from "../types.ts";
++import { write } from "../write.ts";
++
++function toJson(value: unknown, column: Column, row: number): string | number | boolean | null {
++  if (value === null || value === undefined) return null;
++  switch (column.type) {
++    case "money":
++      return decimal(checkMoney(value, column, row));
++    case "date":
++      return isoDate(value, column, row);
++    case "integer":
++      return checkInteger(value, column, row);
++    case "boolean":
++      return Boolean(value);
++    default:
++      return String(value);
++  }
++}
++
++export const ndjson: Exporter = async ({ columns, rows }, out) => {
++  let n = 0;
++  for await (const row of rows) {
++    // Built by hand because an object would move integer-like keys to the front.
++    const fields = columns.map((c) => `${JSON.stringify(c.key)}:${JSON.stringify(toJson(row[c.key], c, n))}`);
++    await write(out, `{${fields.join(",")}}\n`);
++    n += 1;
++  }
++};
+diff -ruN -x tests a/src/format.ts b/src/format.ts
+--- a/src/format.ts	1970-01-01 00:00:00.000000000 +0000
++++ b/src/format.ts	2026-12-24 15:36:16.578802221 +0000
+@@ -0,0 +1,54 @@
++import { ExportError } from "./types.ts";
++import type { Column } from "./types.ts";
++
++/** What differs between formats. Everything else about turning a value into text is shared. */
++export interface TextStyle {
++  missing: string;
++  yesNo: [string, string];
++  money: (value: number) => string;
++  date: (iso: string) => string;
++}
++
++/** Cents as a plain decimal, or grouped in thousands. */
++export function decimal(cents: number, group = false): string {
++  const abs = Math.abs(cents);
++  let whole = String(Math.floor(abs / 100));
++  if (group) whole = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
++  return `${cents < 0 ? "-" : ""}${whole}.${String(abs % 100).padStart(2, "0")}`;
++}
++
++export const day = (iso: string): string => iso.slice(0, 10);
++
++export function checkMoney(value: unknown, column: Column, row: number): number {
++  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
++    throw new ExportError("money must be an integer number of cents", column.key, row);
++  }
++  return value;
++}
++
++export function isoDate(value: unknown, column: Column, row: number): string {
++  const date = value instanceof Date ? value : new Date(String(value));
++  if (Number.isNaN(date.getTime())) throw new ExportError("invalid date", column.key, row);
++  return date.toISOString();
++}
++
++export function checkInteger(value: unknown, column: Column, row: number): number {
++  if (!Number.isInteger(value)) throw new ExportError("not an integer", column.key, row);
++  return value as number;
++}
++
++export function formatText(value: unknown, column: Column, row: number, style: TextStyle): string {
++  if (value === null || value === undefined) return style.missing;
++  switch (column.type) {
++    case "money":
++      return style.money(checkMoney(value, column, row));
++    case "date":
++      return style.date(isoDate(value, column, row));
++    case "integer":
++      return String(checkInteger(value, column, row));
++    case "boolean":
++      return style.yesNo[value ? 0 : 1];
++    default:
++      return String(value);
++  }
++}

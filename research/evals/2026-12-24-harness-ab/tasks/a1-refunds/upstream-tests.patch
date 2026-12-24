@@ -1,0 +1,9 @@
+diff -ruN a/tests/test_payments.py b/tests/test_payments.py
+--- a/tests/test_payments.py	2026-12-24 15:34:17.186559130 +0000
++++ b/tests/test_payments.py	2026-12-24 15:34:17.188894708 +0000
+@@ -60,4 +60,4 @@
+     pay(client, 1000)
+     pay(client, 250)
+     _, report = client("GET", "/reports/settlement?date=2026-03-01")
+-    assert report["currencies"] == {"EUR": {"captured": 1250, "count": 2, "net": 1250}}
++    assert report["currencies"] == {"EUR": {"captured": 1250, "count": 2, "refunded": 0, "net": 1250}}

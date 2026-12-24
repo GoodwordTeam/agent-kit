@@ -1,0 +1,200 @@
+diff -ruN -x tests a/docs/api.md b/docs/api.md
+--- a/docs/api.md	2026-12-24 15:34:17.186640475 +0000
++++ b/docs/api.md	2026-12-24 15:34:17.188941061 +0000
+@@ -19,3 +19,6 @@
+ 
+ ## Errors
+ `{"error": {"code": "...", "message": "..."}}`
++
++## POST /payments/{id}/refunds
++refund_exceeds_remaining
+diff -ruN -x tests a/ledger/api.py b/ledger/api.py
+--- a/ledger/api.py	2026-12-24 15:34:17.186449177 +0000
++++ b/ledger/api.py	2026-12-24 15:34:17.188745525 +0000
+@@ -3,7 +3,7 @@
+ import re
+ from urllib.parse import parse_qsl, urlsplit
+ 
+-from ledger import auth, db, idempotency, payments, reports
++from ledger import auth, db, idempotency, payments, refunds, reports
+ from ledger.errors import LedgerError
+ 
+ 
+@@ -15,6 +15,8 @@
+             ("GET", r"/payments", self._list_payments),
+             ("GET", r"/payments/([^/]+)", self._get_payment),
+             ("POST", r"/payments/([^/]+)/capture", self._capture_payment),
++            ("POST", r"/payments/([^/]+)/refunds", self._create_refund),
++            ("GET", r"/payments/([^/]+)/refunds", self._list_refunds),
+             ("GET", r"/reports/settlement", self._settlement),
+         ]
+ 
+@@ -39,17 +41,28 @@
+         except LedgerError as e:
+             return e.status, {"error": {"code": e.code, "message": e.message}}
+ 
+-    def _create_payment(self, caller, request):
+-        caller.require("operator")
++    def _create(self, caller, request, create):
+         key = request["headers"].get("idempotency-key")
+         digest = idempotency.request_hash(request["method"], request["path"], request["body"])
+         with db.tx(self.conn):
+             stored = idempotency.replay(self.conn, caller, key, digest)
+             if stored:
+                 return stored
+-            payment = payments.create(self.conn, caller, request["body"])
+-            idempotency.store(self.conn, caller, key, digest, 201, payment)
+-        return 201, payment
++            created = create()
++            idempotency.store(self.conn, caller, key, digest, 201, created)
++        return 201, created
++
++    def _create_payment(self, caller, request):
++        caller.require("operator")
++        return self._create(caller, request, lambda: payments.create(self.conn, caller, request["body"]))
++
++    def _create_refund(self, caller, request, payment_id):
++        caller.require("admin")
++        return self._create(caller, request, lambda: refunds.create(self.conn, caller, payment_id, request["body"]))
++
++    def _list_refunds(self, caller, request, payment_id):
++        caller.require("viewer")
++        return 200, refunds.list_page(self.conn, caller, payment_id, request["query"])
+ 
+     def _capture_payment(self, caller, request, payment_id):
+         caller.require("operator")
+diff -ruN -x tests a/ledger/errors.py b/ledger/errors.py
+--- a/ledger/errors.py	2026-12-24 15:34:17.186335882 +0000
++++ b/ledger/errors.py	2026-12-24 15:34:17.188624899 +0000
+@@ -5,6 +5,7 @@
+     "not_found": 404,
+     "invalid_state": 409,
+     "idempotency_conflict": 409,
++    "refund_exceeds_remaining": 422,
+ }
+ 
+ 
+diff -ruN -x tests a/ledger/payments.py b/ledger/payments.py
+--- a/ledger/payments.py	2026-12-24 15:34:17.186427703 +0000
++++ b/ledger/payments.py	2026-12-24 15:34:17.188723932 +0000
+@@ -4,7 +4,7 @@
+ from ledger.errors import LedgerError
+ 
+ CURRENCIES = {"EUR", "USD", "GBP", "JPY"}
+-STATUSES = {"authorized", "captured"}
++STATUSES = {"authorized", "captured", "partially_refunded", "refunded"}
+ 
+ 
+ def render(row) -> dict:
+@@ -13,6 +13,7 @@
+         "amount": row["amount"],
+         "currency": row["currency"],
+         "customer_email": row["customer_email"],
++        "refunded_amount": row["refunded_amount"],
+         "status": row["status"],
+         "created_at": row["created_at"],
+         "captured_at": row["captured_at"],
+diff -ruN -x tests a/ledger/refunds.py b/ledger/refunds.py
+--- a/ledger/refunds.py	1970-01-01 00:00:00.000000000 +0000
++++ b/ledger/refunds.py	2026-12-24 15:34:17.188758132 +0000
+@@ -0,0 +1,47 @@
++import uuid
++
++from ledger import audit, clock, outbox, pagination, payments
++from ledger.errors import LedgerError
++
++MAX_REASON = 500
++
++
++def render(row) -> dict:
++    return {k: row[k] for k in ("id", "payment_id", "amount", "currency", "reason", "created_at")}
++
++
++def create(conn, caller, payment_id: str, body: dict) -> dict:
++    payment = payments.get_row(conn, caller.merchant_id, payment_id)
++    amount = body.get("amount")
++    if "amount" in body:
++        payments.validate_amount(amount)
++    reason = body.get("reason")
++    if reason is not None and (not isinstance(reason, str) or len(reason) > MAX_REASON):
++        raise LedgerError("validation_error", f"reason must be text of at most {MAX_REASON} characters")
++    if payment["status"] not in ("captured", "partially_refunded"):
++        raise LedgerError("invalid_state", f"cannot refund a payment that is {payment['status']}")
++    remaining = payment["amount"] - payment["refunded_amount"]
++    amount = remaining if amount is None else amount
++    if amount > remaining:
++        raise LedgerError("refund_exceeds_remaining", f"only {remaining} is left to refund")
++    refund = {"id": f"ref_{uuid.uuid4().hex}", "payment_id": payment_id, "amount": amount,
++              "currency": payment["currency"], "reason": reason, "created_at": clock.now()}
++    conn.execute("INSERT INTO refunds (id, payment_id, amount, reason, created_at) VALUES (?, ?, ?, ?, ?)",
++                 (refund["id"], payment_id, amount, reason, refund["created_at"]))
++    conn.execute("UPDATE payments SET refunded_amount = refunded_amount + ?, status = ? WHERE id = ?",
++                 (amount, "refunded" if amount == remaining else "partially_refunded", payment_id))
++    event = {"refund_id": refund["id"], "payment_id": payment_id, "amount": amount, "currency": payment["currency"]}
++    audit.record(conn, caller.actor, "refund.created", "refund", refund["id"], event)
++    outbox.emit(conn, "refund.created", event)
++    return refund
++
++
++def list_page(conn, caller, payment_id: str, query: dict) -> dict:
++    payments.get_row(conn, caller.merchant_id, payment_id)
++    limit, after = pagination.parse(query)
++    sql = "SELECT r.*, p.currency FROM refunds r JOIN payments p ON p.id = r.payment_id WHERE r.payment_id = ?"
++    params = [payment_id]
++    if after:
++        sql, params = sql + " AND (r.created_at, r.id) < (?, ?)", [*params, *after]
++    rows = conn.execute(sql + " ORDER BY r.created_at DESC, r.id DESC LIMIT ?", [*params, limit + 1]).fetchall()
++    return pagination.page(rows, limit, render)
+diff -ruN -x tests a/ledger/reports.py b/ledger/reports.py
+--- a/ledger/reports.py	2026-12-24 15:34:17.186438435 +0000
++++ b/ledger/reports.py	2026-12-24 15:34:17.188734438 +0000
+@@ -12,9 +12,14 @@
+         " WHERE merchant_id = ? AND substr(captured_at, 1, 10) = ? GROUP BY currency ORDER BY currency",
+         (caller.merchant_id, day),
+     )
+-    return {
+-        "date": day,
+-        "currencies": {
+-            r["currency"]: {"captured": r["captured"], "count": r["n"], "net": r["captured"]} for r in rows
+-        },
+-    }
++    totals = {r["currency"]: {"captured": r["captured"], "count": r["n"], "refunded": 0} for r in rows}
++    refunds = conn.execute(
++        "SELECT p.currency, SUM(r.amount) AS refunded FROM refunds r JOIN payments p ON p.id = r.payment_id"
++        " WHERE p.merchant_id = ? AND substr(r.created_at, 1, 10) = ? GROUP BY p.currency",
++        (caller.merchant_id, day),
++    )
++    for r in refunds:
++        totals.setdefault(r["currency"], {"captured": 0, "count": 0})["refunded"] = r["refunded"]
++    for entry in totals.values():
++        entry["net"] = entry["captured"] - entry["refunded"]
++    return {"date": day, "currencies": dict(sorted(totals.items()))}
+diff -ruN -x tests a/migrations/0004_refunds.sql b/migrations/0004_refunds.sql
+--- a/migrations/0004_refunds.sql	1970-01-01 00:00:00.000000000 +0000
++++ b/migrations/0004_refunds.sql	2026-12-24 15:34:17.188834283 +0000
+@@ -0,0 +1,25 @@
++-- SQLite cannot alter a CHECK constraint, so payments is rebuilt. Nothing references it yet.
++CREATE TABLE payments_new (
++  id TEXT PRIMARY KEY,
++  merchant_id TEXT NOT NULL REFERENCES merchants(id),
++  amount INTEGER NOT NULL CHECK (amount > 0),
++  currency TEXT NOT NULL,
++  customer_email TEXT,
++  status TEXT NOT NULL CHECK (status IN ('authorized', 'captured', 'partially_refunded', 'refunded')),
++  created_at TEXT NOT NULL,
++  captured_at TEXT,
++  refunded_amount INTEGER NOT NULL DEFAULT 0 CHECK (refunded_amount BETWEEN 0 AND amount)
++);
++INSERT INTO payments_new (id, merchant_id, amount, currency, customer_email, status, created_at, captured_at)
++  SELECT id, merchant_id, amount, currency, customer_email, status, created_at, captured_at FROM payments;
++DROP TABLE payments;
++ALTER TABLE payments_new RENAME TO payments;
++CREATE INDEX payments_by_merchant ON payments (merchant_id, created_at, id);
++CREATE TABLE refunds (
++  id TEXT PRIMARY KEY,
++  payment_id TEXT NOT NULL REFERENCES payments(id),
++  amount INTEGER NOT NULL CHECK (amount > 0),
++  reason TEXT,
++  created_at TEXT NOT NULL
++);
++CREATE INDEX refunds_by_payment ON refunds (payment_id, created_at, id);
