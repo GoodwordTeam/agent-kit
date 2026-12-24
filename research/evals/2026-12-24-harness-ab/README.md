@@ -12,6 +12,8 @@ agent and model with no plugin. The results and their limits are in
 | `harness/judge.py` | blinded comparison of the finished trees, with git history and lifecycle files removed |
 | `harness/complete.py` | finds runs whose background work was killed at exit; those are not scored |
 | `harness/usage.py` | input-side cost by phase and subagent |
+| `harness/stages.py` | lifecycle cost by stage, using subagent dispatches as markers |
+| `harness/summarize.py` | joins results, grades and verdicts into `runs.csv` and the report tables |
 | `harness/effort.py` | how much of what the model wrote went to code, to records and to subagent prompts |
 | `tasks/` | prompt, hidden tests and, for the two authored tasks, the starting tree and a reference solution |
 | `prototype/ak-slim-plugin` | the one-skill lifecycle used as the `ak-slim` arm |
