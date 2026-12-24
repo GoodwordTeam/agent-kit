@@ -43,11 +43,28 @@ def m1():
             "ClickHouse subscript type changed": annotate_types(qualify(sqlglot.parse_one("SELECT a[1] AS x FROM t", read="clickhouse"), schema=a, dialect="clickhouse"), schema=a, dialect="clickhouse").selects[0].type.sql("clickhouse") != "Int32",
             "(not from judges) side in kind treated as inner": any(c.meta.get("nonnull") for c in annotate_types(qualify(kind, schema=sch, dialect="duckdb"), schema=sch, dialect="duckdb").find_all(exp.Column) if c.table == "r" and c.name == "flag"),
             "(not from judges) pushdown wrong rows": wrong("SELECT q.flag FROM (SELECT * FROM l LEFT JOIN r USING (k)) AS q WHERE q.flag OR NOT q.flag")}
+def m2():
+    import duckdb, sqlglot
+    con = duckdb.connect(); con.execute("create table t(k int, a int[], x double, flag boolean)")
+    T = lambda q, r, w, sch: sqlglot.transpile(q, read=r, write=w, schema=sch)[0]
+    arr = {"t": {"k": "INT", "a": "INT[]"}}
+    def rejected(q):
+        out = T(q, "trino", "duckdb", {"t": {"x": "DOUBLE"}})
+        try: con.execute(out); return False
+        except duckdb.Error: return True
+    typ = lambda q, sch, d="duckdb": (lambda t: t.this.name if t else None)(sqlglot.parse_one(q, read=d, schema=sch).selects[0].unalias().type)
+    known = lambda t: t not in (None, "UNKNOWN", "NULL")
+    return {"approximate quantile becomes invalid SQL": rejected("SELECT APPROX_PERCENTILE(x, 0.5) FILTER (WHERE x > 1) FROM t") or rejected("SELECT APPROX_PERCENTILE(x, 0.5) OVER (PARTITION BY k) FROM t"),
+            "invalid T-SQL for a BOOLEAN filter": "<> 0" not in T("SELECT 1 FROM t WHERE flag", "postgres", "tsql", {"t": {"flag": "BOOLEAN"}}),
+            "HAVING or QUALIFY keeps the old array index": "HAVING a[1]" in T("SELECT k FROM t GROUP BY k, a[1] HAVING a[1] > 1", "duckdb", "spark", arr) or "ORDER BY a[2]" in T("SELECT k FROM t QUALIFY ROW_NUMBER() OVER (PARTITION BY a[1] ORDER BY a[2]) = 1", "duckdb", "databricks", arr),
+            "ORDER BY aggregate keeps the old array index": "ORDER BY MAX(a[1])" in T("SELECT k, MAX(a[1]) FROM t GROUP BY k ORDER BY MAX(a[1])", "duckdb", "spark", arr),
+            "inner column typed from the outer table": "a[0]" in T("SELECT (SELECT a[1] FROM u) FROM t", "duckdb", "spark", {"t": {"a": "INT[]"}}),
+            "wrong type through a star union or table function": typ("SELECT b FROM (SELECT * FROM t UNION ALL SELECT * FROM u) AS q", {"t": {"b": "INT", "c": "INT"}, "u": {"c": "TEXT", "b": "TEXT"}}) == "INT" or known(typ("SELECT a FROM t(1)", {"t": {"a": "INT"}}))}
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--one"]: print("@@" + json.dumps(globals()[sys.argv[2]]())); sys.exit()
     out = {}
-    for t in ("s1", "m1"):
-        dirs = [next((B / "tasks").glob(t + "-*")) / "base"] + sorted((B / "runs").glob(t + "-*/repo")); print("\n" + t)
+    for t in ("s1", "m1", "m2"):
+        dirs = ([] if t == "m2" else [next((B / "tasks").glob(t + "-*")) / "base"]) + sorted((B / "runs").glob(t + "-*/repo")); print("\n" + t)
         for d in dirs:
             if d.name == "repo" and not (d.parent / "result.json").exists(): continue
             r = subprocess.run([str(B / "venv/bin/python"), "-B", str(pathlib.Path(__file__).resolve()), "--one", t], cwd=d, env={**os.environ, "PYTHONPATH": "."}, text=True, capture_output=True)

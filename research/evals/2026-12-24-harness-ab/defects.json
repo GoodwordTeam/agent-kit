@@ -26,6 +26,15 @@
   "MySQL microsecond lost": false,
   "corrupt parent pointers": false
  },
+ "s1 ak-full__subject-m__r2": {
+  "crash on DATE_TRUNC IN list": true,
+  "invalid T-SQL, day interval": false,
+  "half-rewritten sub-day comparison": false,
+  "ClickHouse type becomes Nullable": false,
+  "DuckDB TIMESTAMP_NS loses its type": false,
+  "MySQL microsecond lost": false,
+  "corrupt parent pointers": false
+ },
  "s1 ak-installed__subject-l__r0": {
   "crash on DATE_TRUNC IN list": true,
   "invalid T-SQL, day interval": false,
@@ -153,6 +162,13 @@
   "(not from judges) side in kind treated as inner": true,
   "(not from judges) pushdown wrong rows": true
  },
+ "m1 ak-lean__subject-m__r2": {
+  "POSITIONAL JOIN wrong rows": false,
+  "LATERAL wrong rows": false,
+  "ClickHouse subscript type changed": false,
+  "(not from judges) side in kind treated as inner": true,
+  "(not from judges) pushdown wrong rows": true
+ },
  "m1 ak-slim__subject-l__r1": {
   "POSITIONAL JOIN wrong rows": false,
   "LATERAL wrong rows": false,
@@ -208,5 +224,61 @@
   "ClickHouse subscript type changed": false,
   "(not from judges) side in kind treated as inner": true,
   "(not from judges) pushdown wrong rows": true
+ },
+ "m2 ak-full__subject-m__r1": {
+  "approximate quantile becomes invalid SQL": true,
+  "invalid T-SQL for a BOOLEAN filter": true,
+  "HAVING or QUALIFY keeps the old array index": true,
+  "ORDER BY aggregate keeps the old array index": true,
+  "inner column typed from the outer table": false,
+  "wrong type through a star union or table function": true
+ },
+ "m2 ak-lean__subject-m__r1": {
+  "approximate quantile becomes invalid SQL": true,
+  "invalid T-SQL for a BOOLEAN filter": true,
+  "HAVING or QUALIFY keeps the old array index": false,
+  "ORDER BY aggregate keeps the old array index": false,
+  "inner column typed from the outer table": false,
+  "wrong type through a star union or table function": false
+ },
+ "m2 ak-lean__subject-m__r2": {
+  "approximate quantile becomes invalid SQL": true,
+  "invalid T-SQL for a BOOLEAN filter": false,
+  "HAVING or QUALIFY keeps the old array index": true,
+  "ORDER BY aggregate keeps the old array index": true,
+  "inner column typed from the outer table": false,
+  "wrong type through a star union or table function": true
+ },
+ "m2 ak-slim__subject-m__r1": {
+  "approximate quantile becomes invalid SQL": false,
+  "invalid T-SQL for a BOOLEAN filter": false,
+  "HAVING or QUALIFY keeps the old array index": true,
+  "ORDER BY aggregate keeps the old array index": false,
+  "inner column typed from the outer table": false,
+  "wrong type through a star union or table function": false
+ },
+ "m2 vanilla__subject-l__r1": {
+  "approximate quantile becomes invalid SQL": true,
+  "invalid T-SQL for a BOOLEAN filter": false,
+  "HAVING or QUALIFY keeps the old array index": false,
+  "ORDER BY aggregate keeps the old array index": false,
+  "inner column typed from the outer table": false,
+  "wrong type through a star union or table function": false
+ },
+ "m2 vanilla__subject-m__r1": {
+  "approximate quantile becomes invalid SQL": true,
+  "invalid T-SQL for a BOOLEAN filter": false,
+  "HAVING or QUALIFY keeps the old array index": false,
+  "ORDER BY aggregate keeps the old array index": true,
+  "inner column typed from the outer table": true,
+  "wrong type through a star union or table function": false
+ },
+ "m2 vanilla__subject-m__r2": {
+  "approximate quantile becomes invalid SQL": false,
+  "invalid T-SQL for a BOOLEAN filter": false,
+  "HAVING or QUALIFY keeps the old array index": false,
+  "ORDER BY aggregate keeps the old array index": false,
+  "inner column typed from the outer table": false,
+  "wrong type through a star union or table function": false
  }
 }
