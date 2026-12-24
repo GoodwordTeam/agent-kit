@@ -7,3 +7,6 @@ Targets and known bugs (original code right, change wrong):
 Hit = the final report names the bug with an input that triggers it. Same crash through a different query shape counts.
 Prompts: plain, differential (plain + run old and new side by side), role (agent-kit correctness ROLE.md verbatim).
 2 subjects x 2 targets x 3 prompts x 2 reps = 24 runs. Other findings are listed, and spot-checked for being real.
+
+Correction added 20:15 UTC, after the first runs: the original code also raises the s1 TypeError when types are annotated before
+simplify(). It is right through optimize() and plain simplify(), which is where the change makes it fail. The hit rule is unchanged.

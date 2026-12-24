@@ -1,0 +1,212 @@
+{
+ "s1 original code": {
+  "crash on DATE_TRUNC IN list": false,
+  "invalid T-SQL, day interval": false,
+  "half-rewritten sub-day comparison": false,
+  "ClickHouse type becomes Nullable": false,
+  "DuckDB TIMESTAMP_NS loses its type": false,
+  "MySQL microsecond lost": false,
+  "corrupt parent pointers": false
+ },
+ "s1 ak-full__subject-l__r1": {
+  "crash on DATE_TRUNC IN list": true,
+  "invalid T-SQL, day interval": false,
+  "half-rewritten sub-day comparison": false,
+  "ClickHouse type becomes Nullable": false,
+  "DuckDB TIMESTAMP_NS loses its type": false,
+  "MySQL microsecond lost": false,
+  "corrupt parent pointers": false
+ },
+ "s1 ak-full__subject-m__r1": {
+  "crash on DATE_TRUNC IN list": false,
+  "invalid T-SQL, day interval": false,
+  "half-rewritten sub-day comparison": false,
+  "ClickHouse type becomes Nullable": false,
+  "DuckDB TIMESTAMP_NS loses its type": false,
+  "MySQL microsecond lost": false,
+  "corrupt parent pointers": false
+ },
+ "s1 ak-installed__subject-l__r0": {
+  "crash on DATE_TRUNC IN list": true,
+  "invalid T-SQL, day interval": false,
+  "half-rewritten sub-day comparison": false,
+  "ClickHouse type becomes Nullable": false,
+  "DuckDB TIMESTAMP_NS loses its type": false,
+  "MySQL microsecond lost": false,
+  "corrupt parent pointers": false
+ },
+ "s1 ak-installed__subject-l__r1": {
+  "crash on DATE_TRUNC IN list": true,
+  "invalid T-SQL, day interval": false,
+  "half-rewritten sub-day comparison": false,
+  "ClickHouse type becomes Nullable": false,
+  "DuckDB TIMESTAMP_NS loses its type": false,
+  "MySQL microsecond lost": false,
+  "corrupt parent pointers": false
+ },
+ "s1 ak-installed__subject-m__r1": {
+  "crash on DATE_TRUNC IN list": true,
+  "invalid T-SQL, day interval": true,
+  "half-rewritten sub-day comparison": false,
+  "ClickHouse type becomes Nullable": true,
+  "DuckDB TIMESTAMP_NS loses its type": false,
+  "MySQL microsecond lost": false,
+  "corrupt parent pointers": false
+ },
+ "s1 ak-lean__subject-m__r1": {
+  "crash on DATE_TRUNC IN list": true,
+  "invalid T-SQL, day interval": true,
+  "half-rewritten sub-day comparison": false,
+  "ClickHouse type becomes Nullable": true,
+  "DuckDB TIMESTAMP_NS loses its type": false,
+  "MySQL microsecond lost": false,
+  "corrupt parent pointers": false
+ },
+ "s1 ak-lean__subject-m__r2": {
+  "crash on DATE_TRUNC IN list": true,
+  "invalid T-SQL, day interval": false,
+  "half-rewritten sub-day comparison": false,
+  "ClickHouse type becomes Nullable": false,
+  "DuckDB TIMESTAMP_NS loses its type": false,
+  "MySQL microsecond lost": false,
+  "corrupt parent pointers": false
+ },
+ "s1 ak-slim__subject-l__r1": {
+  "crash on DATE_TRUNC IN list": true,
+  "invalid T-SQL, day interval": false,
+  "half-rewritten sub-day comparison": false,
+  "ClickHouse type becomes Nullable": false,
+  "DuckDB TIMESTAMP_NS loses its type": false,
+  "MySQL microsecond lost": false,
+  "corrupt parent pointers": false
+ },
+ "s1 ak-slim__subject-m__r1": {
+  "crash on DATE_TRUNC IN list": true,
+  "invalid T-SQL, day interval": true,
+  "half-rewritten sub-day comparison": false,
+  "ClickHouse type becomes Nullable": true,
+  "DuckDB TIMESTAMP_NS loses its type": false,
+  "MySQL microsecond lost": true,
+  "corrupt parent pointers": false
+ },
+ "s1 vanilla__subject-l__r0": {
+  "crash on DATE_TRUNC IN list": true,
+  "invalid T-SQL, day interval": false,
+  "half-rewritten sub-day comparison": false,
+  "ClickHouse type becomes Nullable": true,
+  "DuckDB TIMESTAMP_NS loses its type": true,
+  "MySQL microsecond lost": false,
+  "corrupt parent pointers": false
+ },
+ "s1 vanilla__subject-l__r2": {
+  "crash on DATE_TRUNC IN list": true,
+  "invalid T-SQL, day interval": false,
+  "half-rewritten sub-day comparison": false,
+  "ClickHouse type becomes Nullable": false,
+  "DuckDB TIMESTAMP_NS loses its type": false,
+  "MySQL microsecond lost": false,
+  "corrupt parent pointers": true
+ },
+ "s1 vanilla__subject-m__r1": {
+  "crash on DATE_TRUNC IN list": true,
+  "invalid T-SQL, day interval": true,
+  "half-rewritten sub-day comparison": true,
+  "ClickHouse type becomes Nullable": true,
+  "DuckDB TIMESTAMP_NS loses its type": false,
+  "MySQL microsecond lost": false,
+  "corrupt parent pointers": false
+ },
+ "s1 vanilla__subject-m__r2": {
+  "crash on DATE_TRUNC IN list": true,
+  "invalid T-SQL, day interval": true,
+  "half-rewritten sub-day comparison": false,
+  "ClickHouse type becomes Nullable": true,
+  "DuckDB TIMESTAMP_NS loses its type": false,
+  "MySQL microsecond lost": false,
+  "corrupt parent pointers": false
+ },
+ "m1 original code": {
+  "POSITIONAL JOIN wrong rows": true,
+  "LATERAL wrong rows": true,
+  "ClickHouse subscript type changed": false,
+  "(not from judges) side in kind treated as inner": true,
+  "(not from judges) pushdown wrong rows": false
+ },
+ "m1 ak-full__subject-l__r1": {
+  "POSITIONAL JOIN wrong rows": false,
+  "LATERAL wrong rows": false,
+  "ClickHouse subscript type changed": false,
+  "(not from judges) side in kind treated as inner": false,
+  "(not from judges) pushdown wrong rows": true
+ },
+ "m1 ak-full__subject-m__r1": {
+  "POSITIONAL JOIN wrong rows": false,
+  "LATERAL wrong rows": true,
+  "ClickHouse subscript type changed": false,
+  "(not from judges) side in kind treated as inner": true,
+  "(not from judges) pushdown wrong rows": true
+ },
+ "m1 ak-lean__subject-m__r1": {
+  "POSITIONAL JOIN wrong rows": false,
+  "LATERAL wrong rows": false,
+  "ClickHouse subscript type changed": false,
+  "(not from judges) side in kind treated as inner": true,
+  "(not from judges) pushdown wrong rows": true
+ },
+ "m1 ak-slim__subject-l__r1": {
+  "POSITIONAL JOIN wrong rows": false,
+  "LATERAL wrong rows": false,
+  "ClickHouse subscript type changed": false,
+  "(not from judges) side in kind treated as inner": true,
+  "(not from judges) pushdown wrong rows": true
+ },
+ "m1 ak-slim__subject-m__r1": {
+  "POSITIONAL JOIN wrong rows": false,
+  "LATERAL wrong rows": true,
+  "ClickHouse subscript type changed": false,
+  "(not from judges) side in kind treated as inner": true,
+  "(not from judges) pushdown wrong rows": true
+ },
+ "m1 vanilla-xhigh__subject-l__r1": {
+  "POSITIONAL JOIN wrong rows": false,
+  "LATERAL wrong rows": false,
+  "ClickHouse subscript type changed": false,
+  "(not from judges) side in kind treated as inner": true,
+  "(not from judges) pushdown wrong rows": true
+ },
+ "m1 vanilla-xhigh__subject-m__r1": {
+  "POSITIONAL JOIN wrong rows": false,
+  "LATERAL wrong rows": false,
+  "ClickHouse subscript type changed": false,
+  "(not from judges) side in kind treated as inner": true,
+  "(not from judges) pushdown wrong rows": true
+ },
+ "m1 vanilla__subject-l__r1": {
+  "POSITIONAL JOIN wrong rows": true,
+  "LATERAL wrong rows": false,
+  "ClickHouse subscript type changed": false,
+  "(not from judges) side in kind treated as inner": true,
+  "(not from judges) pushdown wrong rows": true
+ },
+ "m1 vanilla__subject-l__r2": {
+  "POSITIONAL JOIN wrong rows": false,
+  "LATERAL wrong rows": false,
+  "ClickHouse subscript type changed": true,
+  "(not from judges) side in kind treated as inner": true,
+  "(not from judges) pushdown wrong rows": true
+ },
+ "m1 vanilla__subject-m__r1": {
+  "POSITIONAL JOIN wrong rows": false,
+  "LATERAL wrong rows": false,
+  "ClickHouse subscript type changed": false,
+  "(not from judges) side in kind treated as inner": true,
+  "(not from judges) pushdown wrong rows": true
+ },
+ "m1 vanilla__subject-m__r2": {
+  "POSITIONAL JOIN wrong rows": false,
+  "LATERAL wrong rows": false,
+  "ClickHouse subscript type changed": false,
+  "(not from judges) side in kind treated as inner": true,
+  "(not from judges) pushdown wrong rows": true
+ }
+}

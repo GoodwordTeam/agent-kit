@@ -32,6 +32,7 @@ ARMS = {
     "ak-installed": {"plugin": "ak-plugin"},
     "ak-full": {"plugin": "ak-plugin", "prefix": FULL, "unattended": True},
     "ak-slim": {"plugin": "ak-slim-plugin", "prefix": "/ak-slim:deliver "},
+    "ak-lean": {"plugin": "ak-lean-plugin", "prefix": "/ak-lean:deliver "},
 }
 TOOLS = ["Bash", "Read", "Edit", "Write", "NotebookEdit", "Skill", "Task", "Agent", "Workflow", "ToolSearch",
          "TaskStop", "TaskOutput", "SendMessage", "ListAgents", "Monitor", "EnterWorktree", "ExitWorktree",
