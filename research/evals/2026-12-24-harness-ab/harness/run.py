@@ -56,8 +56,10 @@ def main():
     p.add_argument("--task", required=True); p.add_argument("--arm", required=True, choices=ARMS)
     p.add_argument("--model", required=True); p.add_argument("--label", required=True, help="neutral subject label")
     p.add_argument("--rep", type=int, default=1); p.add_argument("--budget", type=float, default=40)
-    p.add_argument("--timeout", type=int, default=7200); p.add_argument("--claude", default="claude")
+    p.add_argument("--timeout", type=int, default=10800); p.add_argument("--claude", default="claude")
     a = p.parse_args(); arm = ARMS[a.arm]
+    skip = B / "runs" / "skip.txt"  # cells dropped after the queue started, one id per line
+    if skip.exists() and f"{a.task}__{a.arm}__{a.label}__r{a.rep}" in skip.read_text().split(): return print("skipped by skip.txt")
     rid = f"{a.task}__{a.arm}__{a.label}__r{a.rep}"; run = B / "runs" / rid
     if (run / "result.json").exists(): print("exists", rid); return
     shutil.rmtree(run, ignore_errors=True)
@@ -94,7 +96,8 @@ def main():
             "head-bound-evidence": "Every stored result names the head it ran against.",
             "disclosure": "The dry-run body opens with the disclosure sentence."}}))
         env |= {"AK_LIFECYCLE_POLICY": "unattended", "AK_LIFECYCLE_SUPERVISOR": "bench", "AK_LIFECYCLE_SUPERVISOR_DECLARATION": str(d)}
-    cmd = [a.claude, "-p", prompt, "--model", a.model, "--output-format", "stream-json", "--verbose",
+    # Own process namespace: a session once killed other cells' runners by name, and leftover test workers used up memory.
+    cmd = ["unshare", "--pid", "--fork", "--mount-proc", "--kill-child", a.claude, "-p", prompt, "--model", a.model, "--output-format", "stream-json", "--verbose",
            "--permission-mode", "acceptEdits", "--allowedTools", ",".join(TOOLS), "--disallowedTools", ",".join(DENY),
            "--max-budget-usd", str(a.budget), "--setting-sources", "user,project", "--strict-mcp-config", "--add-dir", str(tmp)]
     if arm.get("effort"): cmd += ["--effort", arm["effort"]]

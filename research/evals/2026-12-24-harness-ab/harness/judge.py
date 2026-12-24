@@ -62,7 +62,7 @@ def main():
     home = out / "home"; (home / ".claude").mkdir(parents=True); (out / "tmp").mkdir()
     env = {k: os.environ[k] for k in ["ANTHROPIC_BASE_URL", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "no_proxy", "https_proxy", "http_proxy", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE"] if k in os.environ}
     env |= {"PATH": f"{B}/venv/bin:/opt/node22/bin:/usr/local/bin:/usr/bin:/bin", "HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / ".claude"), "TMPDIR": str(out / "tmp"), "SHELL": "/bin/bash", "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "DISABLE_AUTOUPDATER": "1"}
-    r = subprocess.run(["claude", "-p", prompt, "--model", a.model, "--output-format", "json", "--permission-mode", "acceptEdits", "--allowedTools", "Bash,Read,Write,Grep,Glob", "--disallowedTools", "WebSearch,WebFetch,Agent,Workflow", "--max-budget-usd", str(a.budget), "--setting-sources", "user", "--strict-mcp-config", "--add-dir", str(out / "tmp")],
+    r = subprocess.run(["unshare", "--pid", "--fork", "--mount-proc", "--kill-child", "claude", "-p", prompt, "--model", a.model, "--output-format", "json", "--permission-mode", "acceptEdits", "--allowedTools", "Bash,Read,Write,Grep,Glob", "--disallowedTools", "WebSearch,WebFetch,Agent,Workflow", "--max-budget-usd", str(a.budget), "--setting-sources", "user", "--strict-mcp-config", "--add-dir", str(out / "tmp")],
         cwd=work, env=env, text=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=5400)
     (out / "raw.json").write_text(r.stdout or r.stderr)
     d = json.loads(r.stdout); d = d[-1] if isinstance(d, list) else d

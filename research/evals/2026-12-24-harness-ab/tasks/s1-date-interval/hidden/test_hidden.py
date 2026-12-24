@@ -17,7 +17,8 @@ def test_core_fold_or_unchanged(d, sql, want):
     # Correct answers: the right literal, or the expression left unfolded.
     got = s(sql, d)
     unfolded = parse_one(sql, read=d).sql(d)
-    assert got in (want, unfolded, want.replace("TIMESTAMPNTZ", "TIMESTAMP")), got
+    assert got in (want, unfolded, want.replace("TIMESTAMPNTZ", "TIMESTAMP"),
+                   want.replace("TIMESTAMPNTZ", "DATETIME")), got  # in Snowflake DATETIME is an alias of TIMESTAMP_NTZ
 
 @pytest.mark.parametrize("d,sql,want", CORE[:2])
 def test_core_still_folds(d, sql, want):
