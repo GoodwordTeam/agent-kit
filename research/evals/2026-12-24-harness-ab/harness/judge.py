@@ -54,7 +54,8 @@ def main():
             if not any(e.iterdir()): e.rmdir()
         leak = subprocess.run(["grep", "-rniE", "agent-kit|agentkit|ak-gate|super-(align|bound|build|ship|review|verify)", str(d)], text=True, capture_output=True).stdout
         key[letter] = {"run": r.name, "leak": leak[:500]}
-    (out / "key.json").write_text(json.dumps(key, indent=1))
+    # Kept away from the workspace so the judge cannot come across it.
+    (B / "keys").mkdir(exist_ok=True); (B / "keys" / f"{out.name}.json").write_text(json.dumps(key, indent=1))
     ts = (work / "base/package.json").exists()
     prompt = PROMPT.format(n=len(runs), dirs=", ".join(f"`cand-{k}/`" for k in key), request=(B / "tasks" / a.task / "prompt.md").read_text().strip(),
         py="Run its tests with `npm test`." if ts else "Run Python from inside a candidate directory with `python`; pytest and duckdb are installed. The full suite can take two minutes per candidate, so prefer targeted tests.")
